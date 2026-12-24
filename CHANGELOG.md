@@ -8,6 +8,8 @@ becomes the GitHub release's notes.
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-24
+
 - **En Carreritas, las chispas de las ruedas te muestran cuánto turbo llevas cargado.**
   Las monedas suenan y el contador da un salto al recogerlas. Quitamos los aros y los destellos que tapaban el carro.
 
