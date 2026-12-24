@@ -8,6 +8,9 @@ becomes the GitHub release's notes.
 
 ## Unreleased
 
+- **El README de Pana estrena una portada animada con Carreritas, Dominó y Bululú.**
+  Si tienes activada la opción de reducir movimiento, verás una imagen fija.
+
 - **Rebusque tiene una maqueta 3D en Pana Studio.**
   Explora un barrio con colina, mirador, estanque animado y puente en tres etapas, además de doce negocios con tres niveles de mejora; el juego todavía no está implementado.
 

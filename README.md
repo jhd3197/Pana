@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/pana-hero.png" />
+    <img src="docs/screenshots/pana-hero.gif" width="100%" alt="Pana — Juega con tus panas. Race in Carreritas, play Dominó, and join the party in Bululú." />
+  </picture>
+</p>
+
 <h1 align="center">Pana</h1>
 
 <p align="center"><b>Juega con tus panas.</b></p>
@@ -9,10 +16,6 @@
   <a href="https://github.com/jhd3197/Pana/actions/workflows/test.yml"><img src="https://github.com/jhd3197/Pana/actions/workflows/test.yml/badge.svg?branch=dev" alt="Tests"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A522-2ad1b2" alt="Node 22 or newer">
   <img src="https://img.shields.io/badge/games-15-ff4b4b" alt="15 games">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/hub.jpg" alt="Pana's hub: Carreritas featured with its illustrated art, category tabs and a row of all 20 games" width="860">
 </p>
 
 Pana is a hub of 3D party games that run in the browser. You make your pana (a
@@ -51,6 +54,10 @@ same room.
 | **Capis a Pintazos** | Turn-based paint artillery between capybaras on a Llanos riverbank: read the wind, lob the paint bazooka, dig craters and knock rivals into the river | 1–4 (two teams; bots fill an empty team) |
 
 ## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/hub.jpg" alt="Pana’s game hub featuring Carreritas above the game library" width="860">
+</p>
 
 **Carreritas:** race your pana with a mango and a jugo in your two item slots.
 
