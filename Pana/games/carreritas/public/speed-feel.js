@@ -13,7 +13,7 @@ const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THRE
 
 function createStreaks(parent) {
   const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-  const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.5, 0).scale(.28, .28, 1), material, STREAKS);
+  const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.5, 0).scale(.13, .13, 1), material, STREAKS);
   mesh.name = 'speed-streaks'; mesh.frustumCulled = false; mesh.visible = false; parent.add(mesh);
   const spots = Array.from({ length: STREAKS }, (_, i) => ({ x: 0, y: 0, z: 0, placed: false, side: i % 2 ? 1 : -1, near: false }));
   return {
@@ -22,8 +22,8 @@ function createStreaks(parent) {
       const on = ratio > SHOW_FROM;
       mesh.visible = on;
       if (!on) { for (const s of spots) s.placed = false; return 0; }
-      const length = 2 + ratio * 11, heading = Math.atan2(fx, fz);
-      material.opacity = Math.min(.5, (ratio - SHOW_FROM) * 1.6);
+      const length = 1 + ratio * 6, heading = Math.atan2(fx, fz);
+      material.opacity = (ratio - SHOW_FROM) * .32;
       turn.setFromAxisAngle(up, heading);
       let passed = 0;
       spots.forEach((s, i) => {

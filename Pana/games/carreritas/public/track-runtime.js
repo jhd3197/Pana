@@ -359,7 +359,10 @@ function buildRibbon(T, pal) {
       const p = kit.placeOnTrack(T, s, 0);
       const tx = Math.sin(p.h), tz = Math.cos(p.h);
       // left edge (off +HW) = (-tz, tx) side, right edge = (tz, -tx)
-      for(const off of offsets){const x=p.x-tz*off,z=p.z+tx*off;verts.push(x,T.def.crossfall?T.surfaceAt(x,z):p.y,z);}
+      for (const off of offsets) {
+        const x = p.x - tz * off, z = p.z + tx * off;
+        verts.push(x, T.def.crossfall ? T.surfaceAt(x, z, p.y) : p.y, z);
+      }
       if (i < N && !T.gapAt?.(s+T.TOTAL/N/2)) {
         for(let j=0;j<columns-1;j++){const a=i*columns+j;idx.push(a,a+1,a+columns,a+1,a+columns+1,a+columns);}
       }
@@ -383,9 +386,9 @@ function buildRibbon(T, pal) {
   const roadCoords = [], uvs = [], position = geo.attributes.position, style = roadStyle(T), tile = roadTile(style);
   const columns = T.def.crossfall ? 3 : 2, strip = !(T.def.oval && !T.def.elevation);
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), z = position.getZ(i), across = T.offsetOf(x, z) / T.HW;
+    const x = position.getX(i), z = position.getZ(i), y = position.getY(i), across = T.offsetOf(x, z, y) / T.HW;
     const along = strip ? Math.floor(i / columns) / (position.count / columns - 1) * T.TOTAL : T.paramOf(x, z);
-    roadCoords.push(across, T.paramOf(x, z));
+    roadCoords.push(across, T.paramOf(x, z, y));
     uvs.push(strip ? i % columns / (columns - 1) : (1 - across) / 2, along / tile);
   }
   geo.setAttribute('roadCoords', new THREE.Float32BufferAttribute(roadCoords, 2));
@@ -470,9 +473,19 @@ export function makeTrack(def) {
   };
   // Open-water gates (course-rules.js): boats float on the lagoon, not the road.
   T.openWater = openWater(T);
+  function withRamp(base, s, off) {
+    for (const r of T.ramps) {
+      const along = (s - r.s0 + T.TOTAL) % T.TOTAL;
+      if (along <= r.len && Math.abs(off) < r.hw) return base + r.h * (r.profile ? r.profile(along / r.len) : along / r.len);
+    }
+    return base;
+  }
   T.groundAt = (x, z, height) => {
     const afloat = T.openWater?.surfaceAt(x, z, height);
-    if (afloat != null) return afloat;
+    // A floating ramp changes the support height, but the boat stays in
+    // the lagoon for hull selection, banking and the shore constraint.
+    if (afloat != null) return T.ramps.length
+      ? withRamp(afloat, geo.paramOf(x, z, height), geo.offsetOf(x, z, height)) : afloat;
     const plank = T.shortcuts.length ? T.plankAt(x, z) : null;
     if (plank != null) return plank;
     const s = geo.paramOf(x,z,height);
@@ -484,11 +497,7 @@ export function makeTrack(def) {
       const blend=THREE.MathUtils.smoothstep(Math.abs(off),T.HW,T.HW+2);
       return THREE.MathUtils.lerp(base,T.terrainAt(x,z),blend);
     }
-    for (const r of T.ramps) {
-      const along = (s - r.s0 + T.TOTAL) % T.TOTAL;
-      if (along <= r.len && Math.abs(off) < r.hw) return base + r.h * (r.profile ? r.profile(along / r.len) : along / r.len);
-    }
-    return base;
+    return withRamp(base, s, off);
   };
 
   // Build every visual into a fresh group; caller adds it to the scene and
@@ -511,7 +520,7 @@ export function makeTrack(def) {
     yield loc('Preparando la carretera…');
     group.userData.groundAt = T.terrainAt;
     if (def.island) group.add(buildIsland(T, def.island));
-    if (!def.authoredRoad) group.add(roadShoulders(T), buildRibbon(T, def.palette));
+    if (!def.authoredRoad) group.add((def.roadShoulders ?? roadShoulders)(T), buildRibbon(T, def.palette));
     kit.startLine(group, T);
     yield loc('Colocando las defensas…');
     if (def.walls !== false) kit.tireWall(group, T);

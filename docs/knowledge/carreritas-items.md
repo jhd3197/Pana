@@ -48,21 +48,21 @@ exercises real pickups, mixed major attacks, expiry, ordinary damage, rescue
 escape and defensive switching. `feedback-online.browser.js` covers distinct
 repeated rain and chancleta launches through two real room clients.
 
-## Wooden supply crates
+## Mango supply boxes
 
-`pickup-art.js` builds the visible crate as one indexed mesh with normalized
-byte vertex colours. Its three-board sides, dark corner posts and four painted
-mango silhouettes share a single rough material; no textures or UV attributes are
-needed. Outlined fruit and green leaves replace the diagonal braces that hid tiny stamps.
-Crate clones share this geometry, including the trap's underlying crate.
+`pickup-art.js` uses a single rounded box (108 triangles) with a 256 px
+procedural enamel panel, shared by every supply row and trap in the race.
+The mango and bright rim use the same map for colour and emission. Both the
+item system and the results scene release their own panel via `disposePaint`.
 
-The separate fracture template has 19 boards/posts. Keep that template separate
-from the merged visible mesh so pickups still break and respawn independently.
-The item suite checks pickup, inventory, fragments, respawn and shared geometry.
-An isolated normal render changed from six draws / 326 triangles to one draw /
-320 triangles. Unique visible geometry buffers decreased from 22,170 to 17,796
-bytes (positions, normals, colour/index and former UV buffers counted). These
-are per-model costs, not a whole-map FPS or total-memory guarantee.
+Collectibles lift the shell 51 cm above the usual pivot. A single instanced
+draw lays a ring on each lane, tilted to the local gradient with the box's
+height as the deck hint. The ring reads the pickup's existing 2.5 s timer,
+including remote collections. Traps rest on the road with a red band and
+fuse and have no ring. Reduced motion holds the box still. The separate
+fracture template has 19 panels and posts. The item suite checks geometry
+sharing, full-inventory behaviour, fragments and the ring at half charge
+and respawn.
 
 ## Friends playtest: waves, pursuit and recovery
 
@@ -128,10 +128,12 @@ runtime dependencies. Carreritas still runs a local four-car race with bots.
   pickups for results, including extras after the cap. Race order remains based
   on laps, progress and finish time. Coin lines respawn after eight seconds;
   crates after 2.5. Both use local terrain height and swept pickup checks.
-- Crate visuals bob 6 cm around `anchor.y + 0.86`; the pickup anchor itself stays
+  The pickup hides the instance immediately. The local driver's streak
+  goes to `popCounter` and sets the chime pitch. Only spills emit particles.
+- Crate pivots bob 6 cm around `anchor.y + 0.86`; the pickup anchor itself stays
   on local ground. Map regressions must check the grounded anchor and bounded
   visual movement, not require the animated mesh to stay at one exact height.
-- `pickup-art.js` renders crates in material batches. Its unmerged plank template
+- `pickup-art.js` draws each crate in one pass. Its unmerged panel template
   feeds `FragmentBurst`; temporary pieces reuse geometry/materials and are bounded
   to 160, bounce on local terrain, and shrink away. Never dispose shared plank
   geometry when one burst expires. The reusable effect stays in this game until

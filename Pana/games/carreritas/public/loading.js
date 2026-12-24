@@ -14,7 +14,7 @@ import { loc } from '/engine/i18n.js';
 export const TIPS = [
   [SVG.mango, loc('Lleva un mango equipado: bloquea el mango que te lancen.')],
   [SVG.coin, loc('Cada moneda te da un poquito más de velocidad, hasta 10.')],
-  [SVG.crate, loc('Rompe cajas de madera para conseguir objetos. Guardas hasta 2.')],
+  [SVG.crate, loc('Las cajas azules dan objetos. Las de franja roja son trampas.')],
   [SVG.juice, loc('El jugo de mango te da un turbo: tómatelo en una recta.')],
   [SVG.back, loc('Lanza un objeto hacia atrás para frenar al que te persigue.')],
   [ITEM_ICONS.drift, loc('Mantén el botón de derrape y gira: la ayuda suaviza la curva. Suéltalo para salir con turbo.')],

@@ -6,6 +6,101 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { repaintHex } from './shop.js';
 import { BALLOONS } from './modes.js';
 import { isGhost } from './recovery-rules.js';
+import { trickRotation } from './drive-rules.js';
+
+// One soft footprint per car, including on phones with shadow maps off.
+// Wheel locations and the bumper come from the actual fitted model.
+export function fitRaceDetails(car) {
+  const { wheels, chassis, brakeLamp } = car;
+  const axles = wheels.map(w => w.steer.position);
+  const half = Math.max(...axles.map(p => Math.abs(p.x))) + .24;
+  const back = Math.min(...axles.map(p => p.z)) - car.radius;
+  const front = Math.max(...axles.map(p => p.z)) + car.radius;
+  const geometry = new THREE.PlaneGeometry(half * 2.9, (front - back) * 1.34, 14, 18);
+  const uv = geometry.attributes.uv, colors = [];
+  for (let i = 0; i < uv.count; i++) {
+    const x = Math.abs(uv.getX(i) * 2 - 1), z = Math.abs(uv.getY(i) * 2 - 1);
+    const r = (x ** 3 + z ** 3) ** (1 / 3);
+    colors.push(.012, .007, .023, .68 * (1 - THREE.MathUtils.smoothstep(r, .39, 1)));
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  geometry.rotateX(-Math.PI / 2);
+  geometry.translate(0, 0, (front + back) / 2);
+  const shade = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -3 });
+  car.contact = new THREE.Mesh(geometry, shade);
+  car.contact.name = 'tire-contact';
+  car.root.add(car.contact);
+  car.batchedMaterials.add(shade);
+
+  const red = new THREE.MeshBasicMaterial({ color: 0xff2a10, toneMapped: false });
+  car.stop = new THREE.Mesh(new THREE.BoxGeometry(.46, .1, .02), red);
+  car.stop.position.set(0, brakeLamp.y, brakeLamp.z);
+  car.stop.visible = false;
+  chassis.add(car.stop);
+  car.batchedMaterials.add(red);
+  if (!car.nozzle) return;
+  // Anchor both flame cores at the pipes. Particles continue the trail
+  // behind them, independently of the physics-to-render frame ratio.
+  const jet = new THREE.CylinderGeometry(.113, .012, 1, 10, 1, true);
+  jet.rotateX(Math.PI / 2);
+  jet.translate(0, 0, -.5);
+  const pair = mergeGeometries([jet.clone().translate(-.5, 0, 0), jet.translate(.5, 0, 0)]);
+  const plume = new THREE.MeshBasicMaterial({ color: 0x85ffff, transparent: true, opacity: .9,
+    toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false });
+  car.jets = new THREE.Mesh(pair, plume);
+  car.jets.position.set(0, car.nozzle.y, car.nozzle.z);
+  car.jets.visible = false;
+  chassis.add(car.jets);
+  car.batchedMaterials.add(plume);
+}
+
+// Keep stunt rotations on the model pivot, a metre above the contact
+// patch. The follow camera and the landing test always use the real pose.
+export function poseRacer(c, dt, spinAngle, calm, T) {
+  const { car } = c;
+  const tires = !c.boat && !c.flyLift;
+  const slide = c.drift && tires && c.onGround ? c.drift : 0;
+  const load = THREE.MathUtils.clamp(c.steer * slide, 0, 1);
+  const slip = THREE.MathUtils.clamp((c.vr || 0) * slide / Math.max(12, c.vf), 0, .15);
+  const yaw = tires ? slide * (.22 + .16 * load + 1.15 * slip) : c.drift * .42;
+  c.driftYaw = THREE.MathUtils.damp(c.driftYaw, yaw, slide ? 9 : 13, dt);
+
+  const move = c.trick && c.trickMove;
+  let roll = 0, spin = 0;
+  if (c.remote && !calm) roll = c.remoteRoll || 0;
+  else if (move && !calm) {
+    const turn = trickRotation(c);
+    if (move.direction) roll = -move.direction * turn;
+    else spin = turn;
+  }
+  car.root.position.set(c.x, c.y, c.z);
+  car.root.rotation.y = c.h + c.driftYaw + spin + spinAngle;
+  car.tumble.rotation.set(c.pitch, 0, c.roll + roll);
+  const shadow = car.contact;
+  const ground = c.onGround ? c.y : T.groundAt(c.x, c.z, c.y);
+  const gap = Math.max(0, c.y - ground);
+  shadow.visible = tires && !c.rescueT && !c.ghost && gap < 20 && ground <= c.y + .3;
+  if (shadow.visible) {
+    // The rendered surface may sit slightly above the reference spline.
+    car.roadLift ??= T.group.getObjectByName('track-road')?.position.y ?? 0;
+    shadow.position.y = car.roadLift + .045 - gap;
+    shadow.rotation.set(c.onGround ? c.pitch : 0, 0, c.onGround ? c.roll : 0);
+    shadow.material.opacity = 1 - THREE.MathUtils.smoothstep(gap, 0, 20);
+  }
+  car.stop.visible = c.braking && tires;
+  if (car.jets) {
+    car.jets.visible = c.boost > 0 && tires;
+    car.jets.scale.z = Math.min(1, c.boost * 9) * (calm ? .82 : 1.3 + Math.sin(c.boost * 56) * .19);
+  }
+  // Front tires point into the recovery while the rear tires spin up.
+  const steering = c.steer * (slide ? .24 : .45) - (tires ? c.driftYaw * .93 : 0);
+  for (const w of car.wheels) {
+    const spinRate = !w.front && slide ? 1.16 + slip : 1;
+    w.spin.rotation.x += c.vf * spinRate * dt / car.radius;
+    if (w.front) w.steer.rotation.y = THREE.MathUtils.clamp(steering, -.58, .58);
+  }
+}
 
 // Battle balloons ride on sticks above the trunk, in the car's colour.
 const balloonGeo = new THREE.SphereGeometry(0.55, 10, 8);

@@ -30,12 +30,37 @@ export function segmentPoint(px, pz, ax, az, bx, bz) {
   return { t, d: Math.hypot(px - ax - dx * t, pz - az - dz * t) };
 }
 
+// Sweep the car's centre through the hoop plane. A single forward
+// crossing counts even if both physics samples lie outside its rim.
+export function hoopCrossing({ x, z, h }, centerY, radius) {
+  const sin = Math.sin(h), cos = Math.cos(h);
+  const distance = c => (c.x - x) * sin + (c.z - z) * cos;
+  return (from, to) => {
+    const a = distance(from), b = distance(to);
+    if (a >= 0 || b < 0) return false;
+    const t = -a / (b - a);
+    const dx = from.x + t * (to.x - from.x) - x;
+    const dz = from.z + t * (to.z - from.z) - z;
+    // The steering callback runs before vertical integration and supplies
+    // only XZ. An airborne item sweep has both height samples.
+    const startY = from.y ?? to.y;
+    const dy = startY + t * (to.y - startY) + 1.25 - centerY;
+    return Math.hypot(dx * cos - dz * sin, dy) < radius;
+  };
+}
+
+// Rendering and suspension must ease onto a high shortcut at the same rate.
+export function plankElevation(sc, t) {
+  const rise = sc.profile ? sc.profile(t) : Math.sin(Math.PI * t) * (sc.arch ?? 1.2);
+  return sc.a.y + (sc.b.y - sc.a.y) * t + rise;
+}
+
 // A shortcut plank road from a to b ({x, z, y}) of width w, with a gentle
 // arch in the middle. Returns the deck height at (x, z), or null when off it.
 export function plankHeight(sc, x, z) {
   const { t, d } = segmentPoint(x, z, sc.a.x, sc.a.z, sc.b.x, sc.b.z);
   if (d > sc.w / 2 || t <= 0 || t >= 1) return null;
-  return sc.a.y + (sc.b.y - sc.a.y) * t + Math.sin(Math.PI * t) * (sc.arch ?? 1.2);
+  return plankElevation(sc, t);
 }
 
 // Open edges: { u0, u1, side } ranges (fractions of the lap) where there is

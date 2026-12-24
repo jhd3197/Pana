@@ -28,6 +28,7 @@ const swatch = (id, name, hex, cost = 5) => ({ id, name, blurb: '', cost, color:
 export const PARTS = {
   motor: [
     stockPart(loc('El motor de siempre. Cumple, sin lujos.')),
+    { id: 'cohete', name: loc('Escape Cohete'), blurb: loc('Dos toberas con aros de luz.'), cost: 0, profile: {}, cfg: { motor: 'cohete' } },
     { id: 'afinado', name: loc('Afinado'), blurb: loc('Bujías nuevas y escape doble cromado.'), cost: 30, profile: { top: 1.015, accel: 1.03 }, cfg: { motor: 'afinado' } },
     { id: 'turbo', name: loc('Turbo'), blurb: loc('Toma de aire en el capó y soplido extra. Pesa un poquito más.'), cost: 75, profile: { top: 1.03, accel: 1.06, mass: 1.04 }, cfg: { motor: 'turbo' } },
     { id: 'carreras', name: loc('De carreras'), blurb: loc('Compresor cromado con trompetas. Pa’ valientes: dobla un pelo peor.'), cost: 140, profile: { top: 1.045, accel: 1.09, mass: 1.05, turn: 0.975 }, cfg: { motor: 'carreras' } },
@@ -35,6 +36,7 @@ export const PARTS = {
   aleron: [
     stockPart(loc('El que trae el carro, o ninguno.')),
     { id: 'ninguno', name: loc('Sin alerón'), blurb: loc('Limpio y simple.'), cost: 0, profile: {}, cfg: { aleron: 'ninguno' } },
+    { id: 'guacamaya', name: loc('Ala Guacamaya'), blurb: loc('Puntas tricolor y soportes de carbono.'), cost: 0, profile: {}, cfg: { aleron: 'guacamaya' } },
     { id: 'pato', name: loc('Cola de pato'), blurb: loc('Un toque de estabilidad.'), cost: 15, profile: { turn: 1.025 }, cfg: { aleron: 'pato' } },
     { id: 'techo', name: loc('De techo'), blurb: loc('Pega la cola en las curvas.'), cost: 20, profile: { turn: 1.025, grip: 1.03 }, cfg: { aleron: 'techo' } },
     { id: 'gt', name: loc('Ala GT'), blurb: loc('Mucho agarre, un poco de freno al aire.'), cost: 45, profile: { top: 0.985, turn: 1.05, grip: 1.03 }, cfg: { aleron: 'gt' } },

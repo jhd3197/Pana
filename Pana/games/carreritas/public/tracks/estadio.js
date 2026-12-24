@@ -3,12 +3,16 @@ import { TRACK_DEFINITIONS } from '../track-definitions.js';
 import { libraryForest } from './library-forest.js';
 import { groundPaint } from './ground-paint.js';
 // Stadium Grand Prix: braking zones, opposing chicanes and an infield return.
-import { THREE,M,box,tube,sign,terrain,finish,put,instances,scatter,edges,clear } from './world-kit.js';
+import { THREE,M,box,tube,sign,terrain,finish,put,instances,scatter,clear } from './world-kit.js';
+import { stadiumVerge, mowInfield } from './stadium-verge.js';
 import { grandstand } from './world-landmarks.js';
 import { palm } from '/engine/models/vegetation/palm.js';
 import { cornerBodega, streetFoodKiosk, basketballHoop, rooftopWaterTank } from '/engine/models/props/pueblo.js';
 import { trophyMonument } from '/engine/models/props/monuments.js';
 import { stadiumGrounds } from './stadium-grounds.js';
+import { paddock } from './stadium-paddock.js';
+import { fillStands } from './stadium-fans.js';
+import { finishGate, raceDay } from './stadium-race.js';
 import { tireWorkshop } from '/engine/models/props/tire-workshop.js';
 import { streetMural } from '/engine/models/props/street-mural.js';
 import { festive, meadow } from './festive.js';
@@ -19,16 +23,28 @@ export default {
   rounded:true,hw:8,lineU:.045,elevation:()=>1.65,
   previewBounds:[[-430,0,-400],[515,55,475]],
   sectors:[[0,'Recta principal'],[.24,'Chicana del marcador'],[.43,'Horquilla del paddock'],[.63,'Doble cambio'],[.82,'Curva de la hinchada']],
-  shortcuts:[{from:[.2338,5.5],to:[.3579,5.5]}],
-  items:{boxes:[.12,.32,.49,.69,.9],boxLanes:[-5.5,-1.8,1.8,5.5],pads:[{u:.055,off:0},{u:.37,off:-3},{u:.73,off:3}]},
-  walls:false,chevrons:true,
-  palette:{skySeed:23,cloudCover:0.3,horizon:0xc4f0ea,skyTop:0x1a8ff0,halo:1,hemiSky:0xd2e6ff,hemiGround:0x7fb24e,hemiInt:1.55,sun:0xffd79c,sunInt:2.7,ground:0x6cc04a,track:0x675f72,dune:0,fog:[380,1500]},
+  finishGate, roadShoulders:stadiumVerge,
+  shortcuts:[
+    {from:[.2338,5.5],to:[.3579,5.5]},
+    {from:[.508,5.5],to:[.62,5.5],w:8,profile:t=>12*Math.sin(Math.PI*t)**3,colors:[0x0a94a5,0x108a98],
+      mergeGuard:24,arrows:false,coins:[.26,.32,.38,.44,.50,.56,.62,.68,.74]},
+  ],
+  items:{
+    boxes:[.12,.32,.49,.69,.9],boxLanes:[-5.5,-1.8,1.8,5.5],
+    coins:[.065,.098,.19,.299,.39,.46,.545,.58,.656,.712,.81,.865,.941,.979],
+    pads:[{u:.055,off:0},{u:.343,off:-3},{u:.506,off:5,w:4,l:7,featured:true},
+      {u:.627,off:-3},{u:.99,off:0,w:8,l:11,featured:true}],
+  },
+  walls:false,chevrons:true,drivingEffects:true,
+  palette:{skySeed:23,cloudCover:0.28,horizon:0xc4f0ea,skyTop:0x1a8ff0,halo:1,hemiSky:0xd2e6ff,hemiGround:0x7fb24e,hemiInt:1.55,
+    sunDirection:new THREE.Vector3(-.38,.8,.48).normalize(),sun:0xffd79c,sunInt:2.7,ground:0x6cc04a,track:0x464863,dune:0,fog:[380,1500]},
   // Parkland beyond the venue: distant groves of mango, ceiba and araguaney, palms.
   forest:{plant:libraryForest,bounds:[-600,-550,600,500],count:1800,spacing:8,edge:62,clump:.85,seed:231,
     species:[{name:'mango',weight:4},{name:'tree',weight:2,scale:[.9,1.3]},{name:'palm',weight:2.5},{name:'araguaney',weight:1.5}]},
   environment(T){
-    const group=new THREE.Group(),world=terrain(T,{bounds:[-620,-570,620,520],base:()=>1,color:(x,z)=>Math.abs(T.offsetOf(x,z))<22?0xf3d49c:meadow(x,z,0x6cc04a,{bloom:0xffd23f}),step:7,
-      paint:groundPaint({tone:.11,dry:.18,keep:(x,z)=>Math.abs(T.offsetOf(x,z))<22})});group.add(world.land);
+    const group=new THREE.Group(),world=terrain(T,{bounds:[-620,-570,620,520],base:()=>1,step:7,
+      color:(x,z)=>meadow(x,z,0x61ac58,{warm:0x88bb58,deep:0x3a925e}),
+      paint:groundPaint({tone:.13,dry:.1})});group.add(world.land);
     const fixed=new THREE.Group(),white=M(0xefe8cf);
     for(let i=0;i<10;i++)fixed.add(box(13,.12,60,M(i%2?0x4f956b:0x5aa376),-63.5+i*13,1.17,90));
     for(const z of [60,120])fixed.add(box(130,.04,.25,white,-5,1.25,z));
@@ -96,12 +112,14 @@ export default {
     return {group,groundAt:world.groundAt};
   },
   scenery(group,kit,T){
-    edges(group,kit,T,{style:'kerb',step:3,colors:[0xff4f5e,0xfffaf0,0xffc93c,0xfffaf0]});
-    // Race-day festival: flags, bunting, balloons and blossom trees on the infield.
-    festive(group,T,{seed:23,stands:300,banners:230,bunting:150,balloons:95,flags:120,butterflies:50,
-      trees:[['araguaney',22,[1,22]],['apamate',18,[1,22]],['palm',10,[2,20]]],
-      plants:[['hibiscus',26],['trinitaria',10,[0,8],.9],['heliconia',30],['bromeliad',40,[0,6]]],
+    raceDay(group,T);
+    fillStands(group,T);
+    // Leave the flags to the stands and keep the runoff clear of props.
+    const avoid=paddock(group,T);
+    festive(group,T,{avoid,seed:23,
+      trees:[['araguaney',19,[5,23]],['apamate',14,[5,23]],['palm',10,[6,24]]],
       birds:[{kind:'macaw',flocks:2,size:5}],
-      vista:{center:[-20,-40],radius:900,hills:26,height:[60,150],colors:[0x7cc45a,0x5fb06a,0x9ad070,0x6fae8c],balloons:6}});
+      vista:{center:[-20,-40],radius:900,hills:26,height:[60,150],colors:[0x6cb26c,0x529c72,0x83bb71,0x599584]}});
+    mowInfield(group,T);
   },
 };

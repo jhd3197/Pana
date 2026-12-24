@@ -1,10 +1,10 @@
-// Wooden supply crates, coin trails, two-slot inventory and mango combat.
+// Supply crates, coin trails, two-slot inventory and mango combat.
 
 import * as THREE from 'three';
 import { makeMango } from '/engine/models/props/mango.js';
 import { FragmentBurst } from './fragments.js';
 import { ICONS as SVG } from '/engine/icons.js';
-import { crateArt, coinArt } from './pickup-art.js';
+import { crateArt, crateSockets, coinArt } from './pickup-art.js';
 import { activeItem, addItem, consumeItem, selectItem, canBlock, isMango, isJuiced, MAX_COINS, segmentDistanceSq, rainWave, dropItem, chancletaSpeed } from './item-rules.js';
 import { isGhost } from './recovery-rules.js';
 import { makeRocket, makeChancleta, makeShield, makeTrap, ITEM_ICONS } from './item-art.js';
@@ -37,7 +37,6 @@ export function proxyInstances(scene, model, proxies) {
 import { itemWeights, drawItem, pickupEligibility, incomingThreat, reactToThreat, reactionDelay, MAJOR_RECOVERY, isMajor } from './item-rules.js';
 import { loc, locn, locKey } from '/engine/i18n.js';
 
-const sparkTarget = new THREE.Vector3();   // scratch: sparks fly to their car every step
 
 export const ITEMS = {
   mango: { icon: SVG.mango, name: loc('Mango'), rarity: 'blue' },
@@ -149,6 +148,9 @@ function padTexture(green = false) {
 export function createItems(hooks) {
   const { scene, puffs, sound, track: T, rain } = hooks;
   const { pointAt, paramOf, offsetOf, groundAt } = T;
+  // Homing items can clear a jump or follow a slope, but must stay on
+  // their branch at a crossing until the route brings them to the target.
+  const sameDeck = (a, b) => !T.def.layered || Math.abs(a.y - b.y) < 16;
   const itemDef = T.def.items || {};
   const boxRows = (itemDef.boxes || [0.125, 0.521]).map(u => u * T.TOTAL);
   const boxLanes = itemDef.boxLanes || [-6, -2, 2, 6];
@@ -190,36 +192,48 @@ export function createItems(hooks) {
   });
   padGeo.dispose();
 
-  const crate = crateArt(), coin = coinArt(), coinModel = coin, mango = makeMango(), peel = makePeel();
+  const crate = crateArt(), coin = coinArt(), mango = makeMango(), peel = makePeel();
   const rocket = makeRocket(), chancla = makeChancleta(), trap = makeTrap(crate.visual);
   const battling = () => !!hooks.battle?.();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const hover = .51;
   const boxes = [];
   for (const s of boxRows) for (const off of boxLanes) {
     const a = along(s, off), m = crate.visual.clone();
     const y = groundAt(a.x, a.z, a.y);
     m.position.set(a.x, y + 0.86, a.z);
-    m.rotation.y = a.h;
+    // Lift just the collectible shell. A thrown trap sits directly on the road.
+    m.children[0].position.y = hover;
+    m.rotation.y = a.h + .25;
     scene.add(m);
     boxes.push({ ...a, y, m, down: 0 });
   }
+  const sockets = crateSockets(scene, boxes, T, BOX_RESPAWN);
 
   // Short alternating racing lines reward steering without blocking the road.
   // Every map may override the trail starts; spacing is in world units.
   const trailStarts = itemDef.coins || [0.045, 0.19, 0.32, 0.43, 0.58, 0.71, 0.84, 0.94];
   const coins = [];
+  function addCoin(a, i) {
+    const y = groundAt(a.x, a.z, a.y), m = new THREE.Object3D();
+    m.position.set(a.x, y + 1.3, a.z);
+    scene.add(m);
+    coins.push({ ...a, y, m, down: 0, phase: i * .3 });
+  }
   trailStarts.forEach((u, row) => {
     for (let i = 0; i < 5; i++) {
       const off = [-3, 0, 3, 0][row % 4] + Math.sin(i / 4 * Math.PI) * (row % 2 ? -0.8 : 0.8);
-      const a = along(u * T.TOTAL + i * 5, off), m = new THREE.Object3D();
-      const y = groundAt(a.x, a.z, a.y);
-      m.position.set(a.x, y + 1.3, a.z);
-      scene.add(m);
-      coins.push({ ...a, y, m, down: 0, phase: i * 0.3 });
+      addCoin(along(u * T.TOTAL + i * 5, off), i);
     }
   });
+  // A shortcut has its own line. Projecting these points onto the main
+  // spline would place the rewards down in the skipped turns.
+  for (const { a, b, coins: trail } of T.shortcuts) {
+    trail?.forEach((u, i) => addCoin({ x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u }, i));
+  }
 
   const coinBatch = proxyInstances(scene, coin, coins.map(c => c.m));
-  let flying = [], peels = [], sparks = [];
+  let flying = [], peels = [];
   const held = new Map(), shields = new Map();
   let rainQueue = [];
   const rainSeen = new Set();
@@ -239,20 +253,22 @@ export function createItems(hooks) {
     pickupHistory.clear(); reactions.clear(); majorUntil.clear(); majorSeen.clear();
     itemRandom = itemStream(); raceTime = 0;
     rainQueue = []; rainSeen.clear();
-    for (const entry of [...flying, ...peels, ...sparks]) entry.m.removeFromParent();
+    for (const entry of [...flying, ...peels]) entry.m.removeFromParent();
     for (const m of [...held.values(), ...shields.values()]) m.removeFromParent();
     held.clear(); shields.clear(); previous.clear(); gone.clear(); fragments.clear();
-    flying = []; peels = []; sparks = [];
+    flying = []; peels = [];
     for (const pickup of [...boxes, ...coins]) {
       pickup.down = 0; pickup.m.visible = true; pickup.m.scale.setScalar(1);
     }
+    for (const b of boxes) b.respawnT = 0;
+    sockets.sync();
   }
 
   function dispose() {
-    clear(); coinBatch.dispose();
+    clear(); coinBatch.dispose(); sockets.dispose(); trap.userData.dispose(); crate.disposePaint();
     // Materials on the four art templates are shared within their modules.
     for (const template of [crate.visual, crate.pieces, coin, mango, peel, rocket, chancla]) disposeGeometry(template);
-    // Peel materials are created per item system; mango/wood/coin paints are cached.
+    // Peel materials are created per item system; mango/panel/coin paints are cached.
     const peelMaterials = new Set();
     peel.traverse(o => { if (o.material) peelMaterials.add(o.material); });
     peelMaterials.forEach(m => m.dispose());
@@ -382,7 +398,7 @@ export function createItems(hooks) {
   function nearest(c, direction) {
     let best = null, bestD = 90;
     for (const o of hooks.cars()) {
-      if (o === c || o.done) continue;
+      if (o === c || o.done || !sameDeck(c, o)) continue;
       const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz);
       if (d < bestD && (dx * Math.sin(c.h) + dz * Math.cos(c.h)) * direction > 0) { best = o; bestD = d; }
     }
@@ -521,11 +537,12 @@ export function createItems(hooks) {
 
   function breakCrate(b, c) {
     crate.pieces.position.copy(b.m.position);
+    crate.pieces.position.y += hover;
     crate.pieces.quaternion.copy(b.m.quaternion);
     crate.pieces.scale.setScalar(1);
     fragments.burst(crate.pieces, { velocity: new THREE.Vector3(c.vx, 0, c.vz), power: 5 });
     b.down = BOX_RESPAWN; b.m.visible = false; b.m.scale.setScalar(0.85);
-    puffs.spawn(b.m.position, { color: 0xc79c63, count: 4, spread: 1.3, size: 0.45, life: 0.4 });
+    puffs.spawn(crate.pieces.position, { color: 0x64fff1, count: 5, spread: 1.6, size: 0.36, life: 0.36 });
   }
 
   // A remote rival drives through pickups on this screen too, so they vanish
@@ -617,8 +634,8 @@ export function createItems(hooks) {
       b.down = Math.max(0, b.down - dt);
       b.m.visible = b.down === 0;
       if (wasDown && b.down === 0) {
-        b.respawnT = 0.36;
-        puffs.spawn(b.m.position, { color: 0xe6d4b2, count: 3, spread: 1.1, size: 0.35, rise: 0.6, life: 0.35 });
+        b.respawnT = reduced.matches ? 0 : 0.36;
+        puffs.spawn(b.m.position, { color: 0x62fbed, count: 3, spread: 1.1, size: 0.35, rise: 0.6, life: 0.35 });
       }
       if (b.respawnT > 0) {
         b.respawnT = Math.max(0, b.respawnT - dt);
@@ -629,8 +646,10 @@ export function createItems(hooks) {
       } else {
         b.m.scale.setScalar(Math.min(1, b.m.scale.x + dt * 6));
       }
-      b.m.position.y = b.y + 0.86 + Math.sin(t * 2.4 + b.x * 0.2) * 0.06;
-      b.m.rotation.z = Math.sin(t * 1.8 + b.z * 0.2) * 0.035;
+      const phase = reduced.matches ? 0 : Math.sin(t * 2.4 + b.x * .2 + b.z * .17);
+      b.m.position.y = b.y + .86 + phase * .06;
+      b.m.rotation.y = b.h + .25 + phase * .21;
+      b.m.rotation.z = phase * .07;
     }
     for (const coin of coins) {
       coin.down = Math.max(0, coin.down - dt);
@@ -640,7 +659,7 @@ export function createItems(hooks) {
         coin.m.position.z = coin.z;
         continue;
       }
-      // Step 1 (Magnet): pull nearby coins in smoothly before touching
+      // Pull nearby coins in smoothly before touching.
       let pulled = false;
       if (racing) {
         for (const c of cars) {
@@ -662,18 +681,7 @@ export function createItems(hooks) {
       coin.m.rotation.y = t * 2.2 + coin.phase;
     }
     coinBatch.sync();
-    sparks = sparks.filter(s => {
-      s.age += dt;
-      if (s.age >= 0.34) { s.m.removeFromParent(); return false; }
-      const k = s.age / 0.34;
-      s.m.position.lerp(sparkTarget.set(s.car.x, s.car.y + 2.1, s.car.z), Math.min(1, dt * 16));
-      // Step 2 (Pop): scale up real quick (1 -> 1.48), then shrink away
-      const popScale = k < 0.28 ? 1 + (k / 0.28) * 0.48 : Math.max(0.01, 1.48 * (1 - (k - 0.28) / 0.72));
-      s.m.scale.setScalar(popScale);
-      s.m.rotation.y += dt * 16;
-      return true;
-    });
-    if (!racing) { for (const c of cars) { syncHeld(c); syncAuras(c); } return; }
+    if (!racing) { sockets.sync(); for (const c of cars) { syncHeld(c); syncAuras(c); } return; }
     raceTime += dt;
 
     for (const c of cars) c.rainIn = 0;
@@ -714,9 +722,16 @@ export function createItems(hooks) {
       const start = prev && Math.hypot(prev.x - c.x, prev.z - c.z) < 12 ? prev : c;
       const touches = (pickup, radius) => Math.abs(c.y - pickup.y) < 2.6 &&
         segmentDistanceSq(pickup.x, pickup.z, start.x, start.z, c.x, c.z) < radius * radius;
-      previous.set(c, { x: c.x, z: c.z });
+      previous.set(c, { x: c.x, y: c.y, z: c.z });
       if (c.done) continue;
       if (c.remote) { touchRemote(c, touches); continue; }
+
+      const ring = !c.onGround && T.boostRings?.find(r => r.crossed(start, c));
+      if (ring) {
+        c.boost = Math.max(c.boost, ring.seconds);
+        ring.flash();
+        if (c.isPlayer) hooks.vsfx.boost();
+      }
 
       for (const b of boxes) {
         if (b.down > 0 || !touches(b, 2.2)) continue;
@@ -731,20 +746,18 @@ export function createItems(hooks) {
       }
 
       for (const coin of coins) {
-        const coinTouch = touches(coin, 2.1) || Math.hypot(c.x - coin.m.position.x, c.z - coin.m.position.z) < 1.85;
+        const coinTouch = touches(coin, 2.1) || (Math.abs(c.y - coin.y) < 2.6 &&
+          Math.hypot(c.x - coin.m.position.x, c.z - coin.m.position.z) < 1.85);
         if (coin.down > 0 || !coinTouch) continue;
-        const worldPos = coin.m.position.clone();
         coin.down = COIN_RESPAWN; coin.m.visible = false; coinBatch.sync();
         c.coins = Math.min(MAX_COINS, (c.coins || 0) + 1);
         c.coinsCollected = (c.coinsCollected || 0) + 1;
         c.coinFlash = 0.35;
         c.coinStreak = (c.coinStreak || 0) + 1;
         c.coinStreakT = 1.45;
-        const m = coinModel.clone(); m.position.copy(coin.m.position); m.rotation.copy(coin.m.rotation); scene.add(m);
-        sparks.push({ m, car: c, age: 0 });
-        hooks.coinPicked?.(c, worldPos, c.coinStreak);
         if (c.isPlayer) {
-          // Step 3: bright chime whose pitch climbs with every coin in a row
+          hooks.coinPicked?.(c);
+          // The chime's pitch climbs with every coin in a row.
           const pitch = 880 + c.coins * 26 + Math.min(10, c.coinStreak) * 58;
           sound.tone(pitch, 0, 0.08, 'sine', 0.11);
           sound.tone(pitch * 1.5, 0.05, 0.1, 'sine', 0.085);
@@ -786,6 +799,7 @@ export function createItems(hooks) {
       if (!c.isPlayer && !c.human) aiThink(c, cars, dt);
     }
 
+    sockets.sync();
     for (const f of flying) {
       f.t += dt;
       const pos = f.m.position, old = pos.clone();
@@ -797,11 +811,11 @@ export function createItems(hooks) {
         if (f.kind === 'cohete' && f.target && !f.target.done) {
           // Rockets follow the road until the target is close, then lock on.
           const d = Math.hypot(f.target.x - pos.x, f.target.z - pos.z);
-          if (d < 45) want = Math.atan2(f.target.x - pos.x, f.target.z - pos.z);
+          if (d < 45 && sameDeck(pos, f.target)) want = Math.atan2(f.target.x - pos.x, f.target.z - pos.z);
           else { const ahead = pointAt(s + f.travel * 16); want = Math.atan2(ahead.x - pos.x, ahead.y - pos.z); }
         } else if (f.kind === 'mango') {
           for (const c of cars) {
-            if (c === f.owner || c.done) continue;
+            if (c === f.owner || c.done || !sameDeck(pos, c)) continue;
             const dx = c.x - pos.x, dz = c.z - pos.z, d = Math.hypot(dx, dz);
             if (d < best && d > 0.01 && (dx * Math.sin(f.h) + dz * Math.cos(f.h)) / d > 0.6) {
               best = d; want = Math.atan2(dx, dz);
@@ -877,7 +891,7 @@ export function createItems(hooks) {
     f.m.rotation.y += f.spin * dt;
     f.m.rotation.x = Math.sin(f.t * 7) * 0.5;
     if (!target || target.done || target.dns || target.retired || target.ghost) { f.dead = true; return; }
-    const close = Math.hypot(target.x - pos.x, target.z - pos.z) < 16;
+    const close = sameDeck(pos, target) && Math.hypot(target.x - pos.x, target.z - pos.z) < 16;
     if (isGhost(target) && close) {
       // Recovery is a real escape, not a postponed hit waiting over the racer.
       f.dead = true;

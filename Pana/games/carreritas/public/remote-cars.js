@@ -5,7 +5,7 @@
 // way (onNetFx). Your own car is never in this path: you drive it locally.
 import { sound } from '/engine/fx.js';
 import { pick } from '/engine/random.js';
-import { POSE_HZ, FLAG, DRIFT_SHIFT, packPose } from './online-rules.js';
+import { POSE_HZ, FLAG, DRIFT_SHIFT, packPose, poseRoll } from './online-rules.js';
 import { wrapAngle } from './rules.js';
 import { RESCUE_GHOST_TIME } from './recovery-rules.js';
 import { RESCUE_TIME } from './course-rules.js';
@@ -66,6 +66,9 @@ export function createRemoteCars({ race, link, popPart, lines: LINES }) {
     c.x = curve(0); c.y = curve(1); c.z = curve(2); c.h = turn(3); c.pitch = turn(4); c.roll = turn(5);
     c.vf = lerp(6); c.steer = lerp(7); c.spin = lerp(8); c.boost = Q[9];
     const f = Q[10];
+    c.braking = !!(f & FLAG.brake);
+    const startRoll = poseRoll(P[10]);
+    c.remoteRoll = startRoll + wrapAngle(poseRoll(f) - startRoll) * k;
     c.onGround = !!(f & FLAG.ground);
     c.dizzy = f & FLAG.dizzy ? 1 : 0;
     c.scream = f & FLAG.open ? 0.2 : 0;

@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceLap, ALL_SECTORS, SECTORS, plankHeight, isOpenEdge, offCourse, stuckStep, segmentPoint } from '../public/course-rules.js';
+import { advanceLap, ALL_SECTORS, SECTORS, plankHeight, isOpenEdge, offCourse, stuckStep, segmentPoint, hoopCrossing } from '../public/course-rules.js';
+
+test('a boost hoop checks height and lateral distance at the forward crossing only', () => {
+  const hit = hoopCrossing({ x: 3, z: 8, h: Math.PI / 2 }, 10, 4);
+  const a = { x: -1, y: 5, z: 8 }, b = { x: 7, y: 13, z: 8 };
+  assert.ok(hit(a, b));
+  assert.ok(!hit(b, a));
+  assert.ok(!hit(a, { ...b, z: 17 }));
+  assert.ok(!hit(a, { ...b, y: 4 }));
+  const onPlane = { x: 3, y: 9, z: 8 };
+  assert.ok(hit(a, onPlane) && !hit(onPlane, b));
+});
 
 const TOTAL = 800;
 // Drive c forward one full lap from prog `from` in small steps, as stepCar would.

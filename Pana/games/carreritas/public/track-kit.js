@@ -16,6 +16,7 @@ import { rock } from '/engine/models/props/rock.js';
 import * as flora from '/engine/models/vegetation/index.js';
 import { bake } from '/engine/models/core/static-batch.js';
 import { waterPool, riverSurface } from '/engine/models/effects/water-surface.js';
+import { plankElevation } from './course-rules.js';
 
 // Use the canonical foliage and batch its many leaflets before placement.
 // Cloning the source geometry in bake keeps shared assets safe on map switches.
@@ -33,7 +34,8 @@ function placeOnTrack(T, s, off = 0) {
   const p = T.pointAt(s), p2 = T.pointAt(s + 0.5);
   const tx = p2.x - p.x, tz = p2.y - p.y, l = Math.hypot(tx, tz) || 1;
   const x=p.x-tz/l*off,z=p.y+tx/l*off;
-  return { x, y: T.def.crossfall?T.surfaceAt(x,z):T.heightAtS(s), z, h: Math.atan2(tx, tz) };
+  const height = T.heightAtS(s);
+  return { x, y: T.def.crossfall ? T.surfaceAt(x, z, height) : height, z, h: Math.atan2(tx, tz) };
 }
 
 // Random spots beside the track, clear of the asphalt corridor.
@@ -192,7 +194,9 @@ function chevrons(group, T, { minCurve = 0.017, skip = () => false } = {}) {
   // are instances, three draws for the map instead of three per sign.
   const at0 = (x, y) => new THREE.Matrix4().makeTranslation(x, y, 0), posts = [], boards = new Map();
   for (const bend of bends.slice(0, 10)) {
-    const dir = bend.k > 0 ? 1 : -1;   // turn direction = where the arrows point
+    // Heading is atan2(dx, dz). Increasing it turns left in the chase view,
+    // whereas positive board X and positive road offsets both face right.
+    const dir = bend.k > 0 ? -1 : 1;
     const outside = dir > 0 ? -(T.HW + 2.6) : T.HW + 2.6;
     for (let j = 0; j < 3; j++) {
       const s=bend.s0-10+j*4.5;
@@ -244,6 +248,7 @@ function startLine(group, T) {
   line.receiveShadow = true;
   group.add(line);
   const p = placeOnTrack(T, T.LINE);
+  if (T.def.finishGate) return at(group, T.def.finishGate(T), p, p.h);
   const gantry = new THREE.Group();
   for (const side of [-1, 1]) gantry.add(box(0.55, 7, 0.55, M(0x6b4226, { roughness: 0.9 }), side * (T.HW + 2), 3.5, 0));
   // The library's cartoon board, on both faces, with race-flag ends.
@@ -265,7 +270,9 @@ function buildRamps(group, T) {
       for(let i=0;i<=n;i++){
         const s=r.s0+r.len*i/n;
         for(const side of [-1,1]){
-          const p=placeOnTrack(T,s,side*r.hw);pos.push(p.x,p.y+r.h*(r.profile?r.profile(i/n):i/n)+.02,p.z);uv.push((side+1)*r.hw/8,i/n*r.len/8);base.push([p.x,p.y+.02,p.z]);
+          const p=placeOnTrack(T,s,side*r.hw), y=T.openWater?.surfaceAt(p.x,p.z,p.y) ?? p.y;
+          pos.push(p.x,y+r.h*(r.profile?r.profile(i/n):i/n)+.02,p.z);
+          uv.push((side+1)*r.hw/8,i/n*r.len/8);base.push([p.x,y+.02,p.z]);
         }
         if(i<n){const a=i*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);}
       }
@@ -568,18 +575,18 @@ export function plankRoad(T, sc) {
   const g = new THREE.Group();
   g.name = 'shortcut';
   const dx = sc.b.x - sc.a.x, dz = sc.b.z - sc.a.z, len = Math.hypot(dx, dz), h = Math.atan2(dx, dz);
-  const boards = [new THREE.MeshStandardMaterial({ color: 0x9a6a3a, roughness: 0.95, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0xb5814a, roughness: 0.95, flatShading: true })];
-  const post = new THREE.MeshStandardMaterial({ color: 0x5e4128, roughness: 1, flatShading: true });
+  const boards = (sc.colors ?? [0x9a6a3a, 0xb5814a]).map(color => M(color, { roughness: .95, flatShading: true }));
+  const post = M(sc.colors ? 0x21344a : 0x5e4128, { roughness: 1, flatShading: true });
   const plank = new THREE.BoxGeometry(sc.w, 0.22, 1.05);
   const pole = new THREE.CylinderGeometry(0.18, 0.22, 1, 6);
   const n = Math.max(2, Math.round(len / 1.1));
   for (let i = 0; i <= n; i++) {
     const t = i / n, x = sc.a.x + dx * t, z = sc.a.z + dz * t;
-    const y = sc.a.y + (sc.b.y - sc.a.y) * t + Math.sin(Math.PI * t) * (sc.arch ?? 1.2);
+    const y = plankElevation(sc, t);
     const m = new THREE.Mesh(plank, boards[i % 2]);
     m.position.set(x, y - 0.06, z);
-    const slope = ((sc.b.y - sc.a.y) + Math.cos(Math.PI * t) * Math.PI * (sc.arch ?? 1.2)) / len;
+    const front = Math.min(1, t + .5/n), back = Math.max(0, t - .5/n);
+    const slope = (plankElevation(sc, front) - plankElevation(sc, back)) / ((front - back) * len);
     m.rotation.set(-Math.atan(slope), h, 0, 'YXZ');
     m.castShadow = m.receiveShadow = true;
     g.add(m);
@@ -598,7 +605,7 @@ export function plankRoad(T, sc) {
   const shape = new THREE.Shape([new THREE.Vector2(-1.2, -1), new THREE.Vector2(0, 1.4), new THREE.Vector2(1.2, -1), new THREE.Vector2(0, -0.3)]);
   const arrowGeo = new THREE.ShapeGeometry(shape);
   arrowGeo.rotateX(-Math.PI / 2);
-  for (const k of [-6, -3]) {
+  for (const k of sc.arrows === false ? [] : [-6, -3]) {
     const a = new THREE.Mesh(arrowGeo, arrow);
     a.position.set(sc.a.x + dx / len * k, sc.a.y + 0.2, sc.a.z + dz / len * k);
     a.rotation.y = h + Math.PI;   // the shape's tip points along -z before turning

@@ -7,7 +7,7 @@ import { shout } from '/engine/kit.js';
 import { roughnessAt, roadGripAt, roadWaterAt } from './offroad.js';
 import { coinMultiplier } from './item-rules.js';
 import { DRIFT_MIN_SPEED, DRIFT_BOOST, DRIFT_LEVELS, HOP_SPEED, DRIFT_EXIT_TIME, driftLevel, driftSteer, assistDrift, driftCharge, trickBoost, STALL_THROTTLE,
-  overheated, BURN_SCRUB, HEAT_PER_LEVEL, HEAT_COOL, heatedCharge } from './drive-rules.js';
+  overheated, BURN_SCRUB, HEAT_PER_LEVEL, HEAT_COOL, heatedCharge, driftSlip, driftTransfer, TRANSFER_HOLD, airTrick, landingTurbo } from './drive-rules.js';
 import { wrapAngle } from './rules.js';
 import { advanceLap, isOpenEdge, offCourse, stuckStep, OPEN_MARGIN } from './course-rules.js';
 import { isGhost, recordImpact } from './recovery-rules.js';
@@ -60,21 +60,39 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
     // A short entry hop; keep holding and turn whenever ready after landing.
     // In the air after a ramp the same button is still a trick.
     const held = !!input.drift;
+    const tires = !c.boat && !c.flyLift;
+    c.braking = tires && c.onGround && c.vf > 1 && input.throttle < 0;
     c.driftExitT = Math.max(0, (c.driftExitT || 0) - dt);
     c.burnT = Math.max(0, (c.burnT || 0) - dt);
     if (!c.drift) c.tireHeat = Math.max(0, (c.tireHeat || 0) - HEAT_COOL * dt);
     if (!held) c.burnLock = false;   // after a burn the button must come up before the next drift
     c.driftAssist = 0;
     if (held && !c.driftHeld && c.spin <= 0) {
-      if (c.onGround && c.vf > 4) {
+      // Catch a tap at the lip. A ground hop here would cancel the
+      // ramp's vertical speed. Remember the direction even on a quick tap.
+      const atLip = c.onGround && tires && c.vf > DRIFT_MIN_SPEED && T.ramps.some(r => {
+        const along = (paramOf(c.x, c.z, c.y) - r.s0 + T.TOTAL) % T.TOTAL;
+        return along <= r.len && r.len - along < c.vf * .12 && Math.abs(offsetOf(c.x, c.z, c.y)) < r.hw;
+      });
+      if (atLip || (!c.onGround && !c.hopping && !c.trick)) {
+        c.trickTap = { steer: tires ? input.steer : 0, left: .23 };
+      } else if (c.onGround && c.vf > 4) {
         c.vy = HOP_SPEED; c.onGround = false; c.airTime = 0; c.hopping = true;
-      } else if (!c.onGround && !c.hopping && !c.trick && c.airTime > 0.06) {
+      }
+    }
+    if (c.trickTap) {
+      c.trickTap.left -= dt;
+      if (c.trickTap.left <= 0 || c.spin > 0 || c.hopping) c.trickTap = null;
+      else if (!c.onGround && c.airTime > .06) {
         c.trick = true; c.trickT = 0;
+        c.trickMove = airTrick(c.trickTap.steer, c.y - groundAt(c.x, c.z, c.y), c.vy, G);
+        c.trickTap = null;
         if (c.isPlayer) sound.tone(660, 0, 0.09, 'triangle', 0.1);
       }
     }
     c.driftHeld = held;
-    if (!c.drift && held && !c.burnLock && c.onGround && Math.abs(input.steer) > 0.2 && c.vf > DRIFT_MIN_SPEED && c.spin <= 0 && c.stall <= 0) {
+    if (!c.drift || !c.onGround || !tires || input.steer * c.drift >= -.55) c.transferT = 0;
+    if (!c.drift && held && !c.trickTap && !c.burnLock && c.onGround && Math.abs(input.steer) > 0.2 && c.vf > DRIFT_MIN_SPEED && c.spin <= 0 && c.stall <= 0) {
       c.drift = Math.sign(input.steer); c.driftT = 0;
       c.driftExitT = 0;
       c.driftLane = Math.max(-T.HW * 0.3, Math.min(T.HW * 0.3, offsetOf(c.x, c.z, c.y)));
@@ -84,6 +102,7 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
       // Letting go pays the charged turbo; a spin-out or stall loses it.
       const level = driftLevel(c.driftT);
       if (!held && level && c.spin <= 0) {
+        c.driftRelease = { level, dir: c.drift };
         c.boost = Math.max(c.boost, DRIFT_BOOST[level] * t.driftBoost);
         c.tireHeat = (c.tireHeat || 0) + HEAT_PER_LEVEL * level;   // hot tyres charge the next drift slower
         if (c.isPlayer) race.vsfx.boost();
@@ -120,10 +139,13 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
       vf*=Math.exp(-rough*(terrain?.drag??0)*dt);
       vf*=Math.exp(-water*.7*waterDrag*dt); // rain tires displace shallow water better
       // A drift loosens the rear: less lateral grip, so the car slides outward.
-      vr *= Math.exp(-t.grip * grip * (c.drift ? 0.62 : c.driftExitT > 0 ? 1.8 : 1) * dt);
+      const catching = tires && c.drift && input.steer * c.drift < -.2;
+      vr *= Math.exp(-t.grip * grip * (c.drift ? (catching ? 1 : .62) : c.driftExitT > 0 ? 1.8 : 1) * dt);
       const turnScale = t.turn * Math.max(-1, Math.min(1, vf / 10)) * (1 - Math.abs(vf) / top * 0.3);
       let steerIn = c.drift ? driftSteer(c.drift, input.steer) : input.steer;
       let cornering = false;
+      const heldOpposite = c.transferT || 0;
+      c.transferT = 0;
       if ((c.drift || c.driftExitT > 0) && vf > DRIFT_MIN_SPEED * 0.75 && race.mode !== 'battle'
         && Math.abs(offsetOf(c.x, c.z, c.y)) < T.HW && T.plankAt(c.x, c.z) == null) {
         const s = paramOf(c.x, c.z, c.y), here = pointAt(s), ahead = pointAt(s + 1);
@@ -132,19 +154,31 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
         if (Math.cos(c.h - roadHeading) > 0.35) {
           const look = 12 + vf * 0.45, aim = pointAt(s + look), next = pointAt(s + look + 1);
           const angle = Math.atan2(next.x - aim.x, next.y - aim.y);
+          const bend = wrapAngle(angle - roadHeading);
+          if (c.drift && tires) {
+            c.transferT = driftTransfer(heldOpposite, c.drift, input.steer, bend, dt);
+            if (c.transferT >= TRANSFER_HOLD) {
+              c.drift = -c.drift;
+              c.transferT = 0;
+              steerIn = driftSteer(c.drift, input.steer);
+            }
+          }
           // Steering chooses a tighter/wider line even during a strong correction.
           const lane = Math.max(-T.HW * 0.42, Math.min(T.HW * 0.42, (c.driftLane || 0) - input.steer * T.HW * 0.22));
-          cornering = c.drift * wrapAngle(angle - roadHeading) > 0.035;
+          cornering = c.drift * bend > 0.035;
           const aimError = wrapAngle(Math.atan2(aim.x - Math.cos(angle) * lane - c.x, aim.y + Math.sin(angle) * lane - c.z) - c.h);
-          const projectedHeading = c.h + steerIn * turnScale * 0.3;
+          const slip = c.drift && tires ? THREE.MathUtils.clamp(vr / vf, -.15, .15) : 0;
+          const projectedHeading = c.h + steerIn * turnScale * 0.3 - slip * .55;
           const projectedOffset = offsetOf(c.x + Math.sin(projectedHeading) * vf * 0.55, c.z + Math.cos(projectedHeading) * vf * 0.55,c.y);
           const assist = assistDrift(steerIn, aimError, projectedOffset, T.HW, turnScale);
           steerIn = assist.steer; c.driftAssist = assist.amount;
         }
       }
-      c.steer += (steerIn - c.steer) * Math.min(1, dt * (c.driftExitT > 0 ? 18 : c.driftAssist > 0.3 ? 12 : 8));
+      const response = c.driftExitT > 0 ? 18 : catching ? 15 : c.driftAssist > .3 ? 12 : 8;
+      c.steer += (steerIn - c.steer) * Math.min(1, dt * response);
       const turn = c.steer * turnScale;
       if (c.drift) {
+        if (tires) ({ vf, vr } = driftSlip(vf, vr, turn, input.steer, c.drift, dt));
         // Charge real cornering, not a held button on an assisted straight.
         if (cornering || turn * c.drift > 0.18) c.driftT += dt * driftCharge(c.drift, input.steer) * t.driftCharge * heatedCharge(c.tireHeat);
         c.driftLvl = driftLevel(c.driftT);
@@ -176,8 +210,13 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
 
     // ---- vertical: ramps, jumps, tumbles ----
     const g = groundAt(c.x, c.z, c.y);
+    const plank = T.shortcuts.length > 0 && T.plankAt(c.x, c.z) != null;
     if (c.onGround) {
-      const previousGround=terrain&&Math.abs(offsetOf(previous.x,previous.z))>T.HW?groundAt(previous.x,previous.z):T.surfaceAt(previous.x,previous.z,c.y);
+      // Follow a sloping bridge while both samples are on it. Comparing
+      // against the road below would launch the car repeatedly downhill.
+      const deck = plank ? T.plankAt(previous.x, previous.z) : null;
+      const previousGround = deck ?? (terrain && Math.abs(offsetOf(previous.x,previous.z)) > T.HW
+        ? groundAt(previous.x,previous.z) : T.surfaceAt(previous.x,previous.z,c.y));
       const followingTerrain = Math.abs(c.y-previousGround)<0.15;
       if (g >= c.y - 0.08 || (followingTerrain && Math.abs(g - c.y) < 1.2)) {
         c.vy = (g - c.y) / dt;
@@ -194,6 +233,7 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
     }
     if (!c.onGround) {
       c.airTime += dt;
+      if (c.trick) c.trickT += dt;
       c.vy -= G * dt;
       c.y += c.vy * dt;
       c.pitch += c.pitchV * dt + 0.25 * dt;   // nose slowly drops
@@ -203,6 +243,7 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
         say(c, LINES.air, 0.9);
       }
       if (c.y <= g) {
+        c.trickTap = null;
         c.y = g;
         const impact = -c.vy;
         const upright = Math.abs(wrapAngle(c.roll)) < 0.7 && Math.abs(wrapAngle(c.pitch)) < 0.7;
@@ -217,15 +258,20 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
           if (c.trick) {
             const bonus = trickBoost(c.airTime, true) * (t.trickBoost ?? 1);
             if (bonus) {
-              c.boost = Math.max(c.boost, bonus);
+              const move = c.trickMove;
+              const barrel = move?.direction && move.full && c.trickT >= move.duration && tires;
+              c.boost = landingTurbo(c.boost, bonus, barrel);
               say(c, LINES.trick, 0.9);
               if (c.isPlayer) race.vsfx.boost();
             }
             c.trick = false;
           }
           if (impact > 9) {
-            sound.boing();
-            race.puffs.spawn(new THREE.Vector3(c.x, 0.2, c.z), { color: 0xe0b07a, count: 6, spread: 2.5, rise: 0.8 });
+            if (c.boat && T.openWater?.surfaceAt(c.x, c.z, c.y) === g) T.openWater.splashdown(c);
+            else {
+              sound.boing();
+              race.puffs.spawn(new THREE.Vector3(c.x, g + 0.2, c.z), { color: 0xe0b07a, count: 6, spread: 2.5, rise: 0.8 });
+            }
             if (c.isPlayer) race.shake = Math.min(1, race.shake + 0.25);
           }
         } else {
@@ -251,10 +297,14 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
     // On open water (course-rules.js) the banks hold the boat, not tire walls.
     const afloat = T.openWater?.surfaceAt(c.x, c.z, c.y) != null;
     const limit = T.HW - 1.6;
-    const plank = T.shortcuts.length > 0 && T.plankAt(c.x, c.z) != null;
     const edgeOpen = T.drops.length > 0 && isOpenEdge(T.drops, paramOf(c.x, c.z, c.y) / T.TOTAL, Math.sign(off));
     const far = Math.abs(off) > T.HW + OPEN_MARGIN;
-    if (!terrain && !afloat && Math.abs(off) > limit && !plank && !edgeOpen && !far) {
+    // At a guarded merge let cars in from the deck, but keep a main-road
+    // car from sliding out across the last boards and through the wall.
+    const leavingAtMerge = plank && Math.abs(off) > limit && T.shortcuts.some(sc =>
+      sc.mergeGuard && Math.hypot(c.x - sc.b.x, c.z - sc.b.z) < sc.mergeGuard) &&
+      Math.abs(offsetOf(previous.x, previous.z, c.y)) <= limit + .05;
+    if (!terrain && !afloat && Math.abs(off) > limit && (!plank || leavingAtMerge) && !edgeOpen && !far) {
       const e = 0.6;
       let nx = offsetOf(c.x + e, c.z,c.y) - offsetOf(c.x - e, c.z,c.y);
       let nz = offsetOf(c.x, c.z + e,c.y) - offsetOf(c.x, c.z - e,c.y);
@@ -312,7 +362,7 @@ export function createDriver({ race, track, say, popPart, progressOf, flameFor, 
     // Tire spray, dust and damage smoke share the bounded particle pool.
     c.puffT -= dt;
     if (c.puffT <= 0) {
-      const kicking = c.onGround && ((input.throttle > 0 && Math.abs(vf) < top * 0.55) || Math.abs(c.vr) > 4);
+      const kicking = c.onGround && !c.drift && ((input.throttle > 0 && Math.abs(vf) < top * 0.55) || Math.abs(c.vr) > 4);
       if (water>.15&&c.onGround&&Math.abs(vf)>7) {
         for(const side of [-1,1])race.puffs.spawn(new THREE.Vector3(c.x-fx*1.5+rx*side,c.y+.2,c.z-fz*1.5+rz*side),
           {color:0xc1e9e3,count:1,size:.45,rise:1.2,life:.35,spread:.8});

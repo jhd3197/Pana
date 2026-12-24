@@ -5,6 +5,7 @@ import { waterAnimator } from '/engine/models/effects/water-surface.js';
 import { crossing } from './country-details.js';
 import { baseHeight, riverAt, VILLAGE, LAGOON, lagoonR } from './delta-layout.js';
 import { fishermen, boatLoop } from './lagoon-life.js';
+import { riverMarket } from './delta-market.js';
 import { palafitoHouse, landingShelter } from '/engine/models/props/delta.js';
 import { wetlandLanding, riverCanoe } from '/engine/models/props/llano-life.js';
 import { fishingBoat, fishCrates, fishingNetRack, channelBuoy } from '/engine/models/props/coastal.js';
@@ -44,6 +45,12 @@ export function deltaWorld(T) {
   }
   const auction=foundation(group,fishAuctionCanopy(),-155,135,world.groundAt,{rotation:-0.4,scale:1.25,radius:7,color:0x8a795d});
   auction.userData.footprintRadius=7;auction.userData.support='delta-landing';occupied.push([-155,135,18]);
+  riverMarket(group,T,world.groundAt,occupied);
+  // Leave the lagoon navigable all the way to the bank. A continuous
+  // stand of larger palms frames the jump behind the two fishing boats.
+  const shore = scatter(T,world.groundAt,{seed:581,count:42,bounds:[-173,131,157,367],minY:.55,margin:6,
+    scale:1.65,accept:(x,z)=>lagoonR(x,z)<1.56&&!occupied.some(([a,b,r])=>Math.hypot(a-x,b-z)<r+5)});
+  instances(group,palm({seed:15,h:11,detail:'low'}),shore,'delta-lagoon-palms',220);
   group.add(finish(village));
   const plantsOk=(x,z)=>!occupied.some(([a,b,r])=>Math.hypot(x-a,z-b)<r);
   instances(group,mangrove({seed:5}),scatter(T,world.groundAt,{seed:571,count:90,bounds:[-430,-390,430,390],minY:-.6,margin:8,

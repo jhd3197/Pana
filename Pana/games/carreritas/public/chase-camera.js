@@ -23,16 +23,20 @@ export function createChaseCamera(race,track,random,preference=()=> 'dinamica') 
     state.feel??=createCarFeel(race,{top:car=>car.tune?.top||42});
     let speed=null;
     if(felt)speed=state.feel.update(dt,p,T,{lead:first,fx,fz});else state.feel.calm(dt,p,first);
-    const dist=(p.boost>0?12.1:11)+(speed?speed.pull:0),py=p.y+(p.flyLift||0);
+    // Keep the tires in view through the turn. The old positional lag
+    // added another ten metres at speed, shrinking the car on a phone.
+    const close=felt&&!look&&!p.boat&&!p.flyLift&&!p.rescueT;
+    const dist=(p.boost>0?12.1:11)+(speed?speed.pull:0)-(close?2.3:0),py=p.y+(p.flyLift||0);
     const height=THREE.MathUtils.clamp(T.def.cameraHeight??5,4,6);
     want.set(p.x-fx*dist*back,T.def.layered?py+height:Math.max(height,py+height),p.z-fz*dist*back);
     // A respawn or teleport should establish a new view, not fly through the
     // intervening scenery. Each split-screen driver owns a separate state.
     if(!race[key]||look!==race[key+'Look']||(!legacy&&race[key].distanceTo(want)>45))race[key]=want.clone();
     race[key+'Look']=look;
-    race[key].lerp(want,Math.min(1,dt*(p.boost>0?5.5:4)));
+    const follow=close?1-Math.exp(-dt*(p.boost>0?9:7.6)):Math.min(1,dt*(p.boost>0?5.5:4));
+    race[key].lerp(want,follow);
     const sh=p.isPlayer&&!comfort?race.shake*.6:0;
-    const mx=race.mirror?-1:1,at=race[key],lead=p.boost>0?5.2:4;
+    const mx=race.mirror?-1:1,at=race[key],lead=(p.boost>0?5.2:4)+(close?1.6:0);
     // Keep the random draws even at zero shake so a camera comparison does
     // not change the seeded race's hazards or opponent decisions.
     cam.position.set(mx*at.x+random(-sh,sh)+(speed?speed.shakeX:0),at.y+random(-sh,sh)+(speed?speed.shakeY:0),at.z+random(-sh,sh));

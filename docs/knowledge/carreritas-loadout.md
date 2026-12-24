@@ -1,5 +1,11 @@
 # Carreritas loadouts and race presentation
 
+The free `cohete` motor and `guacamaya` wing have empty tuning profiles.
+The motor adds twin exhausts and a diffuser. Its nozzle and brake light
+anchors come from the same body fit as the meshes. Keep those anchors in
+chassis space when changing a body. The race uses them after batching
+to place the turbo jets and brake light. The wing remains detachable.
+
 `parts.js` owns the composed car, boat and plane tunes and the D–S nivel formula.
 `kitTunes()` stores car/boat/plane tunes on each racer; gates switch the active
 tune and restore the car tune on land. Boat and plane body IDs and sanitized

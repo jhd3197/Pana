@@ -101,7 +101,9 @@ export function grandstand({length=90,rows=9,color=0xe4b748}={}){
   }
   const h=rows*.85+5;g.add(box(length+4,.3,rows*1.85+4,white,0,h,-rows*.8));
   for(let x=-length/2;x<=length/2;x+=15){g.add(box(.3,h,.3,steel,x,h/2,-rows*1.8));g.add(tube([x,h-4,-rows*1.8],[x,h,2],.13,steel));}
-  return finish(g);
+  const stand=finish(g);
+  stand.userData.stand={length,rows};
+  return stand;
 }
 
 // Two-storey waterfront villas with canal-facing balconies and tiled roofs,

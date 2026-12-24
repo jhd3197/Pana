@@ -8,8 +8,29 @@ becomes the GitHub release's notes.
 
 ## Unreleased
 
+- **En Carreritas, las chispas de las ruedas te muestran cuánto turbo llevas cargado.**
+  Las monedas suenan y el contador da un salto al recogerlas. Quitamos los aros y los destellos que tapaban el carro.
+
+- **En El Estadio se ve mejor la salida de cada curva.**
+  Los bordillos siguen la pista y la grava se abre en las curvas. Quitamos los globos de la orilla y acortamos las estelas de turbo en Carreritas.
+
 - **El README de Pana estrena una portada animada con Carreritas, Dominó y Bululú.**
   Si tienes activada la opción de reducir movimiento, verás una imagen fija.
+
+- **Encadena derrapes en una S y aterriza un giro de barril para ganar más turbo en Carreritas.**
+  Las llantas dejan huellas y el piloto se inclina en las curvas. Prueba gratis el Ala Guacamaya y el Escape Cohete en el Taller.
+
+- **Salta por el aro del toro en Los Llanos o surfea una ola con las toninas del Delta.**
+  Acierta en el aire para ganar turbo. En el camino de vuelta te esperan las cuerdas del puente de arpas y los puestos del Mercado del Agua.
+
+- **Galipán de noche enciende cinco girasoles sobre Caracas.**
+  Pasa bajo los farolitos del mercado y sigue las luces del cañón. Cada aro que atraviesas en avioneta lanza fuegos artificiales.
+
+- **El Estadio tiene un nuevo atajo y las cajas de Carreritas se ven desde lejos.**
+  Tras los boxes, toma el turbo de la derecha y cruza el caucho gigante. En todas las pistas, un aro indica cuándo vuelve cada caja azul.
+
+- **Carreritas estrena Salto Turquesa.**
+  Sube en espiral hasta el puente de cristal, baja entre cascadas y atraviesa los dos aros de un salto para ganar turbo.
 
 - **Rebusque tiene una maqueta 3D en Pana Studio.**
   Explora un barrio con colina, mirador, estanque animado y puente en tres etapas, además de doce negocios con tres niveles de mejora; el juego todavía no está implementado.

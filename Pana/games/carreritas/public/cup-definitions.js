@@ -4,7 +4,7 @@ const { PREMIUM_CUPS = [] } = await import('./premium-tracks.js').catch(() => ({
 export const CURRENT_CUP_EDITION = 3;
 export const GP_STAGE_CAP_SECONDS = 240;
 // New standalone circuits do not silently change a saved cup edition's route.
-export const STANDALONE_TRACKS = [];
+export const STANDALONE_TRACKS = ['saltos'];
 
 const stage = (track, laps = 2, estimatedSeconds = 150) => ({
   track, laps, capSeconds: GP_STAGE_CAP_SECONDS, estimatedSeconds,

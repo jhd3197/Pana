@@ -58,7 +58,7 @@ if (roadDetail > 0.0) {
 // asphalt with edge lines and a centre line, rutted earth, rippled sand.
 // `tile` is the metres of road one texture repeat covers along the lap.
 export const ROAD_STYLES = {
-  estadio: { surface: 'asphalt', base: '#5c5d62', centre: null },
+  estadio: { surface: 'asphalt', base: '#545967', centre: null, resurfaced: true },
   plaza: { surface: 'asphalt', base: '#626267', centre: 'dash' },
   chichi: { surface: 'asphalt', base: '#67666b', centre: 'yellow', posts: true },
   paramo: { surface: 'asphalt', base: '#6b6b71', centre: 'yellow', posts: true },
@@ -109,18 +109,30 @@ export function roadTexture(style, seed = 1) {
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H);
     for (let i = 0; i < 5000; i++) { const v = rr(.78, 1.08); c.fillStyle = `rgba(${v * 236 | 0},${v * 236 | 0},${v * 236 | 0},.5)`; c.fillRect(r() * W, r() * H, rr(1, 2.5), rr(2, 6)); }
   } else if (style.surface === 'asphalt') {
-    // Resurfaced patches, aggregate and long hairline cracks.
-    for (let i = 0; i < 9; i++) { c.fillStyle = tone(r() < .5 ? .86 : 1.1, .55); c.fillRect(rr(20, W - 90), rr(0, H), rr(30, 80), rr(60, 180)); }
-    specks(9000, .55, 1.45, .12, .32);
-    c.strokeStyle = tone(.5, .7); c.lineWidth = 1.4;
-    for (let k = 0; k < 16; k++) {
-      let x = rr(30, W - 30), y = rr(0, H); c.beginPath(); c.moveTo(x, y);
-      for (let j = 0; j < 9; j++) { x += rr(-7, 7); y += rr(8, 26); c.lineTo(x, y); }
-      c.stroke();
+    // Fresh circuit pavement has a fine aggregate with no repeating repairs.
+    if (style.resurfaced) {
+      specks(38000, .54, 1.58, .14, .4);
+      for (const u of [.27, .73]) {
+        const wear = c.createLinearGradient(W * (u - .12), 0, W * (u + .12), 0);
+        wear.addColorStop(0, tone(.62, 0));
+        wear.addColorStop(.5, tone(.62, .24));
+        wear.addColorStop(1, tone(.62, 0));
+        c.fillStyle = wear;
+        c.fillRect(W * (u - .12), 0, W * .24, H);
+      }
+    } else {
+      for (let i = 0; i < 9; i++) { c.fillStyle = tone(r() < .5 ? .86 : 1.1, .55); c.fillRect(rr(20, W - 90), rr(0, H), rr(30, 80), rr(60, 180)); }
+      specks(9000, .55, 1.45, .12, .32);
+      c.strokeStyle = tone(.5, .7); c.lineWidth = 1.4;
+      for (let k = 0; k < 16; k++) {
+        let x = rr(30, W - 30), y = rr(0, H); c.beginPath(); c.moveTo(x, y);
+        for (let j = 0; j < 9; j++) { x += rr(-7, 7); y += rr(8, 26); c.lineTo(x, y); }
+        c.stroke();
+      }
+      // Tar seals along old joints.
+      c.fillStyle = tone(.62, .6);
+      for (let y = rr(0, 200); y < H; y += rr(220, 420)) c.fillRect(0, y, W, 3);
     }
-    // Tar seals along old joints.
-    c.fillStyle = tone(.62, .6);
-    for (let y = rr(0, 200); y < H; y += rr(220, 420)) c.fillRect(0, y, W, 3);
     c.fillStyle = 'rgba(250,249,240,.95)';
     c.fillRect(W * .035, 0, 5, H); c.fillRect(W * .965 - 5, 0, 5, H);
     if (style.centre === 'dash') for (let y = 0; y < H; y += H / 2) c.fillRect(W / 2 - 2, y + H * .06, 4, H * .2);

@@ -84,9 +84,11 @@ try {
   assert.ok(drift.palo > drift.calle * 1.2, `palo slides more than calle (${drift.palo.toFixed(2)} vs ${drift.calle.toFixed(2)})`);
   assert.ok(new Set(drift.wheels).size > 1, 'rivals bring their own cauchos');
 
-  // 4. Mud in La Selva: at full roughness barro keeps speed, calle bogs down.
+  // 4. No public circuit has full mud. Apply the documented off-road
+  // surface to the test page's grass so the real tyre physics runs on it.
   const mud = await page.evaluate(async () => {
     toGarage(); buildTrack('llanos');
+    getActiveTrack().def.offroad = { fullAt: 4.5, speed: .36, accel: .48, drag: .75 };
     const { roughnessAt } = await import('./offroad.js');
     const run = async wheelId => {
       await startRace(0, wheelId);

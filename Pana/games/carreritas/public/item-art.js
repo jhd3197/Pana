@@ -59,13 +59,18 @@ export function makeTrap(crateVisual) {
   const g = new THREE.Group();
   g.add(crateVisual.clone());
   const red = mat(0xd62c2c, { emissive: 0x5a0000, emissiveIntensity: 0.5 });
-  const band = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.3, 1.74), red);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.42, 1.78), red);
+  band.name = 'trap-band';
   band.position.y = 0.1;
   const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 5), mat(0x3a3a40));
   fuse.position.y = 1.05; fuse.rotation.z = 0.4;
   const spark = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), mat(0xffe14d, { emissive: 0xffae2b, emissiveIntensity: 1 }));
   spark.position.set(-0.13, 1.33, 0); spark.name = 'spark';
   g.add(band, fuse, spark);
+  // The cloned shell shares the supply row's paint and geometry.
+  g.userData.dispose = () => {
+    for (const part of [band, fuse, spark]) { part.geometry.dispose(); part.material.dispose(); }
+  };
   return shadows(g);
 }
 
@@ -76,7 +81,7 @@ export const ITEM_ICONS = {
   cohete: svg(`<path d="M12 30l14-14 4-9-9 4-14 14z" fill="#e8452c" ${ink}/><path d="M26 16l4-9-9 4z" fill="#ffc629" ${ink}/><path d="M12 30l-5 3 3-5" fill="#ffae2b" ${ink}/><path d="M14 22l4 4" stroke="#fff3d6" stroke-width="3"/>`),
   chancleta: svg(`<ellipse cx="20" cy="21" rx="9" ry="15" fill="#2f7fe0" ${ink} transform="rotate(-25 20 21)"/><path d="M14 15q6 2 6 8M26 12q-6 3-6 11" fill="none" stroke="#ffc629" stroke-width="3.2" stroke-linecap="round"/>`),
   totuma: svg(`<circle cx="20" cy="21" r="14" fill="#ffd36b" fill-opacity=".55" ${ink}/><path d="M11 17a10 10 0 0 1 9-6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`),
-  trampa: svg(`<rect x="7" y="12" width="26" height="22" rx="2" fill="#bf8348" ${ink}/><rect x="7" y="19" width="26" height="7" fill="#d62c2c" ${ink}/><path d="M20 12l3-6" stroke="#3a3a40" stroke-width="2.5"/><circle cx="24" cy="5" r="2.6" fill="#ffe14d" stroke="#16161a" stroke-width="1.5"/>`),
+  trampa: svg(`<rect x="7" y="12" width="26" height="22" rx="2" fill="#168dd7" ${ink}/><rect x="7" y="19" width="26" height="7" fill="#d62c2c" ${ink}/><path d="M20 12l3-6" stroke="#3a3a40" stroke-width="2.5"/><circle cx="24" cy="5" r="2.6" fill="#ffe14d" stroke="#16161a" stroke-width="1.5"/>`),
   aguacero: svg(`<path d="M10 22a6 6 0 0 1 2-11 8 8 0 0 1 15 1 5 5 0 0 1 3 10z" fill="#9aa3b2" ${ink}/><path d="M13 27l-2 5M20 27l-2 5M27 27l-2 5" stroke="#4fb6ff" stroke-width="3" stroke-linecap="round"/>`),
   drift: svg(`<path d="M8 28c6-2 10-8 12-16" fill="none" stroke="#16161a" stroke-width="7" stroke-linecap="round"/><path d="M8 28c6-2 10-8 12-16" fill="none" stroke="#ff4b4b" stroke-width="4" stroke-linecap="round"/><circle cx="27" cy="27" r="3" fill="#4fb6ff"/><circle cx="31" cy="21" r="2.4" fill="#ff9a1f"/><circle cx="33" cy="14" r="2" fill="#c45bff"/>`),
   warning: svg(`<path d="M20 5l16 29H4z" fill="#ffc629" ${ink}/><path d="M20 15v9" stroke="#16161a" stroke-width="3.4" stroke-linecap="round"/><circle cx="20" cy="29" r="2" fill="#16161a"/>`),

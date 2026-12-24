@@ -64,6 +64,36 @@ The shared helpers (`coastal-road`, `coastal-vegetation`, `forest-detail`,
 
 ## Night
 
+### Galipán in Carreritas
+
+The lap still measures 2,873.72 m. The 612.07 m flight runs from 51.28% to
+72.58% of the lap. Look for the lanterns over Boca de Tigre from 38%,
+pink lights along the canyon, cyan markers below the wings and gold on
+the approach to the girasoles terrace. These belong to the race scenery
+so Parapente can keep using the mountain and its original light carpet.
+One instanced district extends the carpet around the westward turn. A
+single point field draws the stars, streets and course beacons.
+
+The plane follows a hidden driving surface. During flight its physics
+body usually has `onGround` set, so an airborne jump check misses the
+rings. `galipan-lights.js` observes the local driver's forward motion
+through the ring plane in `T.constrainMotion` without changing the pose.
+`hoopCrossing` in `course-rules.js` tests the forward segment against the
+opening. Subtract the visual lift from the ring's height for this check.
+The steering callback only has the old XZ coordinates, so it uses the
+current height for both ends. Jump rings pass both height samples.
+A pulse of light and a firework follow each passage, with the existing
+touchdown turbo unchanged. Reduced
+motion holds the ring at its normal size and disables moving lights and
+fireworks. The chase camera and route heights retain their normal settings.
+
+`galipan.browser.js` checks the market clearance, five separate crossings,
+landing, reverse direction and reduced motion in the low-detail scene.
+`updateRace(dt)` already advances presentation by default. Calling
+`presentRace(dt)` again advances the effects twice for each physics step.
+
+### Lighting shared by the night circuits
+
 `palette.daylight` (0–1) feeds the shared sky's `update`, dimming its sun
 glow and clouds. `sunDisc: false` hides the disc. The sky's `setPalette` now
 resets `sunDirection` to the default when a palette omits it, so a moon

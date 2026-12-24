@@ -74,6 +74,24 @@ export function assistDrift(steer, aimError, projectedOffset, halfWidth, turnSca
 // Tight drifts charge faster than lazy ones, so steering into the turn pays.
 export const driftCharge = (dir, steer) => 0.75 + Math.max(0, steer * dir) * 0.5;
 
+// The old velocity rotated in lockstep with the nose. Let part of the old
+// momentum carry through the turn, then let tire grip pull it back next tick.
+// Transfer kinetic energy sideways without injecting speed or eating a hit.
+export function driftSlip(vf, vr, turn, steer, dir, dt) {
+  if (vf <= 0 || turn * dir <= 0 || !dir) return { vf, vr };
+  const load = clamp(steer * dir, -1, 1);
+  const room = Math.max(0, vf * .145 - vr * dir);
+  const side = vr + dir * Math.min(room, vf * Math.abs(turn) * dt * (.31 + .17 * load));
+  return { vf: Math.sqrt(Math.max(0, vf * vf + (vr - side) * (vr + side))), vr: side };
+}
+
+// A quick correction opens the line. Only a sustained reversal into an
+// actual opposite bend can carry the existing charge across an S-turn.
+export const TRANSFER_HOLD = .18;
+export function driftTransfer(held, dir, steer, bend, dt) {
+  return steer * dir < -.55 && bend * dir < -.12 ? held + dt : 0;
+}
+
 // Rocket start. `pressedAt` is the countdown value (3.999 → 1) when the
 // throttle went down and stayed down, or null when it is not held at "¡YA!".
 // Holding the gas early always gets you going at "¡YA!"; the timing only
@@ -96,10 +114,31 @@ export const STALL_THROTTLE = 0.35;
 export const TRICK_MIN_AIR = 0.35;          // seconds airborne before a trick counts
 export const trickBoost = (airTime, upright) => upright && airTime >= TRICK_MIN_AIR ? 0.75 : 0;
 
+// Estimate remaining flight from the current height above the landing.
+// Late inputs get a short whip instead of half a flip snapping upright.
+export function airTrick(steer, clearance, vy, gravity) {
+  const flight = (vy + Math.sqrt(vy * vy + 2 * gravity * Math.max(0, clearance))) / gravity;
+  const direction = Math.abs(steer) >= .35 ? Math.sign(steer) : 0;
+  return { direction, full: flight >= .4, duration: clamp(flight * .83, .16, .58) };
+}
+
+export function trickRotation(c) {
+  if (!c.trick || !c.trickMove) return 0;
+  const t = smooth(c.trickT / c.trickMove.duration);
+  return c.trickMove.full ? t * Math.PI * 2 : .42 * Math.sin(t * Math.PI);
+}
+
+export function landingTurbo(current, bonus, barrel) {
+  // A completed barrel roll is still worth landing after hitting a turbo
+  // ring. Only extend an existing turbo once and keep its original cap.
+  if (!bonus || !barrel) return Math.max(current, bonus);
+  return Math.max(current, Math.min(2.5, Math.max(current, bonus) + .25));
+}
+
 // Slipstream: b sits in a's wake when it is 3–20 m directly behind a, both
 // moving fast. Returns true when b should build draft this step.
 export function inSlipstream(a, b) {
-  if (Math.min(a.vf, b.vf) < 16) return false;
+  if (Math.min(a.vf, b.vf) < 16 || Math.abs(a.y - b.y) > 8) return false;
   const fx = Math.sin(a.h), fz = Math.cos(a.h);
   const dx = b.x - a.x, dz = b.z - a.z;
   const back = -(dx * fx + dz * fz);          // metres b is behind a

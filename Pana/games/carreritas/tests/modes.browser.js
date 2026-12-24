@@ -28,7 +28,7 @@ try {
   page.on('pageerror', error => errors.push(String(error)));
   await page.goto(`${origin}/g/carreritas/?debug&manual`);
   // A bronze trophy unlocks mirror mode (the taller's first unlock).
-  await page.evaluate(() => { localStorage.removeItem('carreritas:setup'); localStorage.removeItem('carreritas:profile'); localStorage.setItem('carreritas:trophies', JSON.stringify({ arepa: 'bronce' })); });
+  await page.evaluate(() => { localStorage.removeItem('carreritas:setup'); localStorage.removeItem('carreritas:profile'); localStorage.setItem('carreritas:trophies', JSON.stringify({ pana: 'bronce' })); });
   await page.reload();
   await page.waitForFunction(() => window.garage?.car);
 

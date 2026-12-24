@@ -18,7 +18,7 @@ const step = async (page, expected) => assert.equal(await page.locator('#garage'
 async function load(page, query = '') {
   watch(page);
   await page.goto(`${origin}/g/carreritas/?debug${query}`);
-  await page.locator('.menu-flow').waitFor();
+  await page.locator('.menu-flow').waitFor({ timeout: 120000 });
   await page.locator('#menu-boot').waitFor({ state: 'hidden', timeout: 120000 });
   await page.waitForFunction(() => document.getElementById('pana-lobby-ready')?.disabled === false, null, { timeout: 120000 });
 }
@@ -121,6 +121,15 @@ try {
     for (const name of ['car', 'track']) {
       await menuStep(mobile, name);
       await fits(mobile, name === 'car' ? '#taller-pistas' : '[data-step="track"]');
+      if (name === 'track') {
+        const saltos = mobile.locator('[data-circuit="saltos"]');
+        await saltos.scrollIntoViewIfNeeded();
+        const card = await saltos.boundingBox(), footer = await mobile.locator('.menu-footer').boundingBox();
+        assert.ok(card.height >= 55 && card.y + card.height <= footer.y + 1,
+          `the fifth track is selectable above the footer at ${size.width}px`);
+        await saltos.click();
+        assert.equal(await saltos.getAttribute('aria-pressed'), 'true');
+      }
       if (name === 'car') {
         await fits(mobile, '#play');
         const panels=await mobile.evaluate(()=>{
@@ -172,6 +181,10 @@ try {
   assert.ok(await guest.locator('#menu-back').isHidden(), 'a guest cannot take the room back to the lobby');
   await host.locator('[data-circuit="llanos"]').click();
   await guest.waitForFunction(() => document.getElementById('track-name').textContent === 'Los Llanos');
+  await host.locator('[data-circuit="saltos"]').click();
+  await guest.waitForFunction(() => getNet().state.track === 'saltos'
+    && document.querySelector('[data-circuit="saltos"]').getAttribute('aria-pressed') === 'true');
+  assert.ok(await guest.locator('[data-circuit="saltos"]').isDisabled());
   await host.locator('#menu-next').click();
   await guest.locator('#menu-next').click();
   await guest.evaluate(()=>{getWallet().coins=500;});
@@ -218,7 +231,42 @@ try {
   assert.equal(await guest.locator('#count').textContent(),'3');
   assert.ok(await guest.locator('#parrilla .nivel-badge').count()>=4);
 
+  // Both clients run in manual mode. Drive from the grid, then exchange
+  // one real pose each so a dropped selection or a stale remote car fails.
+  const clients = [host, guest];
+  const drivers = await Promise.all(clients.map(async p => {
+    assert.equal(await p.evaluate(() => getActiveTrack().id), 'saltos');
+    await p.waitForFunction(() => getNet().state.phase === 'race' && getNet().now() >= getNet().state.startAt);
+    await p.keyboard.down('ArrowUp');
+    const driver = await p.evaluate(() => {
+      const c = race.player, { x, z } = c;
+      updateRace(0, false);
+      for (let i = 0; i < 120; i++) updateRace(1 / 60, false);
+      sendPoses();
+      return { id: c.netId, x: c.x, y: c.y, z: c.z, distance: Math.hypot(c.x - x, c.z - z) };
+    });
+    await p.keyboard.up('ArrowUp');
+    assert.ok(driver.distance > 20, 'driver leaves the Salto Turquesa grid');
+    return driver;
+  }));
+  await Promise.all(clients.map(async (p, i) => {
+    const other = drivers[1 - i];
+    await p.waitForFunction(id => race.cars.some(c => c.remote && c.netId === id && c.buf.length), other.id);
+    const { packet, rendered } = await p.evaluate(({ id, x, y, z }) => {
+      updateRace(1 / 60);
+      const c = race.cars.find(car => car.netId === id);
+      // A remote that received just one sample can coast by up to 250 ms.
+      const { p: pose, t } = c.buf.at(-1);
+      const coast = c.onGround ? Math.max(0, Math.min(.25, (c.at - t) / 1000)) : 0;
+      return {
+        packet: Math.hypot(pose[0] - x, pose[1] - y, pose[2] - z),
+        rendered: Math.hypot(c.x - c.vx * coast - x, c.y - y, c.z - c.vz * coast - z),
+      };
+    }, other);
+    assert.ok(packet < .02 && rendered < .1, `remote driver matches the owner (${packet} m, ${rendered} m)`);
+  }));
+
   await host.close(); await guest.close();
   assert.deepEqual(errors, []);
-  console.log('Lobby menu: lobby options, Copa, Taller and ¡Vámonos!, all registered maps, three cups, tires, shop, split, loading, mobile, missing artwork and two-client room passed.');
+  console.log('Lobby, track selection, cups, Taller, split, loading, mobile, missing artwork and two-client driving on Salto Turquesa passed.');
 } finally { await browser.close(); }

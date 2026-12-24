@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { rainWave, dropItem, chancletaSpeed, RAIN_LEAD_IN, RAIN_STAGGER } from '../public/item-rules.js';
 import { isGhost, recordImpact, stepProtection } from '../public/recovery-rules.js';
 import { resolveContact } from '../public/rules.js';
-import { packPose, FLAG, POSE_LENGTH } from '../public/online-rules.js';
+import { packPose, poseRoll, validPose, FLAG, POSE_LENGTH } from '../public/online-rules.js';
 import { CAR_DEFINITIONS as cars } from '../public/car-definitions.js';
 import { composeTune, wheelById } from '../public/wheel-definitions.js';
 import { applyRaceQuality } from '../public/quality.js';
@@ -79,6 +79,22 @@ test('car talents and wheel choices reward different driving skills', () => {
   const wetTop=t=>t.top*(1-0.4*t.wetDrag);
   assert.ok(wetTop(tune('bala','lluvia'))>wetTop(bala)*1.2);
   assert.ok(tune('montanero','calle').trickBoost>1.6);
+});
+
+test('brake and barrel roll share a pose without overwriting physical bank or protection', () => {
+  const car = { x:0, y:2, z:0, h:0, pitch:0, roll:.08, vf:30, steer:0, spin:0,
+    boost:1, lap:1, prog:20, lost:0, phaseT:1, braking:true };
+  for (const direction of [-1, 1]) {
+    const move = { direction, full:true, duration:.5 };
+    const pose = packPose({ ...car, trick:true, trickMove:move, trickT:.125 });
+    assert.ok(validPose(pose));
+    assert.equal(pose[5], car.roll);
+    assert.ok(pose[10] & FLAG.brake);
+    assert.ok(pose[10] & FLAG.phase);
+    const angle = poseRoll(pose[10]);
+    assert.ok(Math.abs(Math.sin(angle) + direction * Math.sin(5 * Math.PI / 16)) < .001);
+  }
+  assert.equal(poseRoll(packPose(car)[10]), 0);
 });
 
 test('quality handles both single and multi-material scenery and restores detail', () => {

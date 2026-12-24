@@ -54,6 +54,18 @@
       "source": "Mediterranean Capybara Street Race.png",
       "width": 1600,
       "bytes": 183300
+    },
+    {
+      "file": "saltos.webp",
+      "source": "Native render: saltos circuit",
+      "width": 1200,
+      "bytes": 99140
+    },
+    {
+      "file": "saltos-thumb.webp",
+      "source": "Native render: saltos circuit",
+      "width": 480,
+      "bytes": 22348
     }
   ]
 }

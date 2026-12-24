@@ -1,7 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { driftLevel, driftSteer, assistDrift, driftCharge, startBoost, trickBoost, inSlipstream, loseCoins, DRIFT_LEVELS, DRIFT_BOOST,
-  overheatWarn, overheated, OVERHEAT_WARN, OVERHEAT_TIME, heatedCharge, HEAT_MAX_SLOW } from '../public/drive-rules.js';
+  overheatWarn, overheated, OVERHEAT_WARN, OVERHEAT_TIME, heatedCharge, HEAT_MAX_SLOW,
+  driftSlip, driftTransfer, TRANSFER_HOLD, airTrick, landingTurbo } from '../public/drive-rules.js';
+
+test('a drift carries momentum outward without adding speed or cancelling a collision', () => {
+  for (const dir of [-1,1]) {
+    const inside = driftSlip(34, 0, dir, dir, dir, 1/60);
+    const outside = driftSlip(34, 0, dir, -dir, dir, 1/60);
+    assert.ok(inside.vr * dir > outside.vr * dir && outside.vr * dir > 0);
+    assert.ok(Math.abs(Math.hypot(inside.vf,inside.vr) - 34) < 1e-9);
+    assert.deepEqual(driftSlip(34, dir*8, dir, dir, dir, 1/60), {vf:34,vr:dir*8});
+    assert.deepEqual(driftSlip(34, 0, -dir, dir, dir, 1/60), {vf:34,vr:0});
+    assert.ok(Math.abs(driftSlip(34, 0, 2*dir, dir, dir, .5).vr) < 5);
+  }
+});
+
+test('drift transfer requires sustained opposite steering into an opposite bend', () => {
+  for (const dir of [-1,1]) {
+    let held = 0;
+    for (let i=0;i<10;i++) held = driftTransfer(held,dir,-dir,-.35*dir,1/60);
+    assert.ok(held < TRANSFER_HOLD);
+    assert.ok(driftTransfer(held,dir,-dir,-.35*dir,1/60) >= TRANSFER_HOLD);
+    assert.equal(driftTransfer(held,dir,0,-.35*dir,1/60),0);
+    assert.equal(driftTransfer(held,dir,-dir,0,1/60),0);
+    assert.equal(driftTransfer(held,dir,-dir,.35*dir,1/60),0);
+  }
+});
+
+test('a late tap stays upright and only a completed barrel extends an existing turbo', () => {
+  assert.equal(airTrick(.1, 3, 7, 30).direction, 0);
+  for (const direction of [-1,1]) {
+    const move = airTrick(direction, 5, 7, 30);
+    assert.equal(move.direction, direction);
+    assert.ok(move.full && move.duration <= .58);
+    assert.equal(airTrick(direction, 1, -12, 30).full, false);
+  }
+  assert.equal(landingTurbo(0,.75,true),1);
+  assert.equal(landingTurbo(1.3,.75,true),1.55);
+  assert.equal(landingTurbo(1.3,.75,false),1.3);
+  assert.equal(landingTurbo(1.3,0,true),1.3);
+  assert.equal(landingTurbo(2.45,.75,true),2.5);
+  assert.equal(landingTurbo(3,.75,true),3);
+});
 
 test('drift charge climbs through three spark levels', () => {
   assert.equal(driftLevel(0), 0);
@@ -56,6 +97,7 @@ test('slipstream needs speed and a car right ahead', () => {
   assert.equal(inSlipstream(a, { x: 0, z: -8, h: 0, vf: 30 }), true);
   assert.equal(inSlipstream(a, { x: 5, z: -8, h: 0, vf: 30 }), false, 'off the line');
   assert.equal(inSlipstream(a, { x: 0, z: 8, h: 0, vf: 30 }), false, 'ahead, not behind');
+  assert.equal(inSlipstream({ ...a, y: 62 }, { ...a, y: 10, z: -8 }), false, 'on the road below');
   assert.equal(inSlipstream({ ...a, vf: 5 }, { x: 0, z: -8, h: 0, vf: 30 }), false, 'too slow');
 });
 

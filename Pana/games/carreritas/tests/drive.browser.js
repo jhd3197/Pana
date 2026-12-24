@@ -2,25 +2,18 @@ import { menuClick } from './menu-helpers.js';
 // npm start, then node this file. Proves the driving skills in a real race:
 // rocket start, stall, drift charge and release, ramp trick.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { launch, openGame, waitFor } from '../../../tests/browser-kit.js';
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PANA_PLAYWRIGHT_PATH || 'playwright');
-const browser = await chromium.launch({ headless: true,
-  ...(process.env.PANA_BROWSER_PATH ? { executablePath: process.env.PANA_BROWSER_PATH } : {}) });
-const origin = process.env.PANA_TEST_URL || 'http://localhost:8461';
+const browser = await launch();
 const output = process.env.PANA_TEST_ARTIFACTS || join(tmpdir(), 'carreritas-qa');
 await mkdir(output, { recursive: true });
-const errors = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  page.on('pageerror', error => errors.push(String(error)));
-  await page.goto(`${origin}/g/carreritas/?debug&manual&track=estadio`);
-  await page.waitForFunction(() => window.garage?.car);
+  const page = await openGame(browser, 'carreritas', { query: 'debug&manual&track=estadio' });
+  await waitFor(page, () => window.garage?.car);
   await menuClick(page, '#play');
-  await page.waitForFunction(() => race.state === 'count');
+  await waitFor(page, () => race.state === 'count');
 
   // Gas held from the second half of "1": rocket start.
   const rocket = await page.evaluate(() => {
@@ -62,11 +55,16 @@ try {
     }
     const before = p.boost, field = n => race.scene.getObjectByName(n)?.geometry.drawRange.count ?? 0;
     const puffs = field('drift-smoke'), sparks = field('drift-sparks');
+    const directions = race.scene.getObjectByName('drift-sparks')?.geometry.getAttribute('direction');
+    let streaks = 0;
+    for (let i = 0; directions && i < sparks; i++) {
+      if (Math.hypot(directions.getX(i), directions.getZ(i)) > 0) streaks++;
+    }
     renderer.render(race.scene, race.camera);
     race.keys = { w: true };
     updateRace(1 / 60);
     return { started, level, before, after: p.boost, dir: p.drift, maxOff, limit:T.HW-1.6, marks: race.skidMarks.count, puffs, sparks,
-      score: window.PANA_DRIFT_SCORE?.() };
+      streaks, score: window.PANA_DRIFT_SCORE?.() };
   });
   await page.screenshot({ path: join(output, 'drive-drift.png') });
   assert.ok(drift.started, 'a held drift button with steering starts a drift');
@@ -74,8 +72,9 @@ try {
   assert.ok(drift.maxOff<drift.limit, `drift stays off the walls ${JSON.stringify(drift)}`);
   assert.ok(drift.after > 0.4 && drift.dir === 0, `release pays the earned turbo ${JSON.stringify(drift)}`);
   assert.ok(drift.marks >= 10, `drifting lays skid marks on the road ${JSON.stringify(drift)}`);
-  assert.ok(drift.puffs >= 30, `drifting billows a smoke plume ${JSON.stringify(drift)}`);
-  assert.ok(drift.sparks >= 20, `a charged drift throws glowing sparks ${JSON.stringify(drift)}`);
+  assert.ok(drift.puffs >= 30, `drifting leaves tire haze ${JSON.stringify(drift)}`);
+  assert.ok(drift.sparks >= 20, `a charged drift throws sparks ${JSON.stringify(drift)}`);
+  assert.equal(drift.streaks, drift.sparks, 'each spark carries its direction relative to the car');
   assert.ok(drift.score?.points > 0 && drift.score.active, `the drift earns live style points ${JSON.stringify(drift)}`);
 
   // Feats: hold one drift past 100 m — re-entering the same bend keeps the run
@@ -170,7 +169,7 @@ try {
   assert.ok(stored.rounded, 'stored poses keep the 2-decimal packPose rounding');
 
   await page.evaluate(() => startRace(race.playerIndex, race.playerWheel));
-  await page.waitForFunction(() => race.state === 'count');
+  await waitFor(page, () => race.state === 'count');
   const replay = await page.evaluate(() => {
     const g0 = window.PANA_GHOST();
     const ghost = JSON.parse(localStorage.getItem('carreritas:ghost:estadio'));
@@ -192,7 +191,7 @@ try {
     `the ghost follows the recording at t=1.5s ${JSON.stringify(replay)}`);
   assert.ok(replay.pill && /\d/.test(replay.pillText), `the Fantasma pill shows the lap ${JSON.stringify(replay)}`);
   await page.screenshot({ path: join(output, 'drive-ghost.png') });
-  assert.deepEqual(errors, []);
+  assert.deepEqual(page.errors, []);
   console.log('carreritas drive: rocket start, stall, drift levels and tricks OK');
 } finally {
   await browser.close();

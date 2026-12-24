@@ -11,7 +11,7 @@ import { garageBloom } from './garage-bloom.js';
 import { paintNext, TIPS } from './loading.js';
 import { createMenuFlow } from './menu-flow.js';
 import { setMenuImage, trackArt } from './menu-art.js';
-import { sound, Puffs, Debris, Shockwaves, makeBubble, setSpeedLines, flyToCounter } from '/engine/fx.js';
+import { sound, Puffs, Debris, Shockwaves, makeBubble, setSpeedLines, popCounter } from '/engine/fx.js';
 import { createItems, ITEMS, SPIN } from './items.js';
 import { activeItem, canBlock, COIN_SPEED, MAX_COINS, AIMED, isJuiced } from './item-rules.js';
 import { TRACKS, getTrack, makeTrack, loadTrack, loadTracks, trackLoaded } from './tracks.js';
@@ -36,7 +36,7 @@ import { abandonCup, advanceStage, beginStage, createCupSession, cupTrophy, fina
 import { advanceLap, ALL_SECTORS, RESCUE_TIME, OUT_TIME, STUCK_TIME } from './course-rules.js';
 import { createHazards } from './hazards.js';
 import { createMusic, TRACK_STYLE, GARAGE_SONG, RESULTS_SONG, songFor, finishSting } from './music.js';
-import { batchRacer, trimDriver, trimShadows, repaintCar, addBalloons, setGhost, syncGhostAppearance } from './racer-render.js';
+import { batchRacer, trimDriver, trimShadows, repaintCar, addBalloons, setGhost, syncGhostAppearance, poseRacer, fitRaceDetails } from './racer-render.js';
 import { padInput, pressed, keyInput, SPLIT_KEYS, wrongWayStep, WRONG_WAY_TIME, lapSplit } from './controls.js';
 import { PAINTS, paintOf, FLAMES, earnings, mirrorUnlocked, repaintHex } from './shop.js';
 import { createProfileStore, recordCupTrophy, trophyCredits } from './cup-profile.js';
@@ -322,8 +322,7 @@ lazyRace('vsfx', { skid() {}, boost() {}, crash() {} }, import('/engine/vehicle-
 lazyRace('water', { update() {}, stop() {} }, import('./water-ambience.js'), m => m.createWaterAmbience(sound));   // river and sea sound
 lazyRace('skidMarks', { lay() {}, update() {}, clear() {} }, import('./skid-marks.js'), m => new m.SkidMarks(race.scene, { focus: () => race.player }));
 lazyRace('slowMo', { update() {}, trigger() {}, scale: 1, punch: 0 }, import('./slow-mo.js'), m => m.createSlowMo());
-lazyRace('glow', { boost() {}, impact() {}, coins() {} }, import('./race-fx.js'), m => m.createRaceFx(race.scene));   // turbo, hit and coin glow
-lazyRace('coinFeel', { pick() {}, tick() {} }, import('/engine/fx/pickup-feel.js'), m => m.createPickupFeel(THREE, race.scene));   // coin flash, stars, combo
+lazyRace('glow', { boost() {}, impact() {}, spill() {}, step() {}, clear() {} }, import('./race-fx.js'), m => m.createRaceFx(race.scene));
 lazyRace('tags', { update() {}, clear() {} }, import('./name-tags.js'), m => m.createNameTags());   // names over nearby racers
 lazyRace('hud', { update() {}, reset() {} }, import('./race-hud.js'), m => m.createRaceHud());   // standings pop-in, speed gauge
 lazyRace('audio', { update() {} }, import('./drift-audio.js'), m => m.createDriftAudio(sound));   // drift screech, chimes, outboard
@@ -579,10 +578,7 @@ function finishTrack() {
         if (d < 45) race.shake = Math.min(1.2, race.shake + (1 - d / 45) * 0.85);
       }
     },
-    coinPicked: (c, worldPos, streak) => {
-      race.glow.coins(worldPos, 14);
-      if (c.isPlayer) { flyToCounter(worldPos, race.camera, $('coin-count'), { streak }); race.coinFeel.pick(worldPos, { streak, target: $('coin-count') }); }
-    },
+    coinPicked: c => popCounter($('coin-count'), { streak: c.coinStreak }),
     say: (c, lines, time) => say(c, lines, time),
     standings: () => standings(),
     cars: () => race.cars,
@@ -665,6 +661,7 @@ function makeRacer(index, isPlayer, name, wheelId = 'calle', avatar = null, cosm
   batchRacer(car,paintOf(cosmetics,def.color)); trimDriver(car);
   if (!isPlayer) { driverCards?.cardDriver(car); driverCards?.farCar(car); }
   trimShadows(car, isPlayer ? 12 : 6);
+  fitRaceDetails(car);
   // Retain ownership even after a bumper detaches and expires from the scene.
   car.geometries = new Set();
   car.ownedMaterials = new Set();
@@ -725,7 +722,8 @@ function placeRacer(c, lane, row) {
   // grid slot offset across the track, heading along it
   Object.assign(c, {
     lane, x: p.x - tz / l * lane, z: p.y + tx / l * lane, y: 0, h: Math.atan2(tx, tz),
-    vx: 0, vz: 0, vy: 0, vf: 0, lap: 0, done: false, time: 0,
+    vx: 0, vz: 0, vy: 0, vf: 0, vr: 0, lap: 0, done: false, time: 0,
+    driftYaw: 0, transferT: 0, driftRelease: null, trickT: 0, trickMove: null, trickTap: null, braking: false,
     drift: 0, driftT: 0, driftHeld: false, driftExitT: 0, driftAssist: 0, hopping: false, trick: false, draft: 0, stall: 0, shield: 0, cloud: 0,
     sectors: ALL_SECTORS, outT: 0, stuckT: 0, rescueT: 0, phaseT: 0, phaseRemote: false, impacts: [],
   });
@@ -778,6 +776,7 @@ function clearRace() {
   race.tags.clear(); race.audio.update(null, 0, false);
   race.recorder.discard();
   race.puffs.clear();
+  race.glow.clear();
   race.debris.clear();
   race.shockwaves.clear();
   race.skidMarks.clear();
@@ -1288,7 +1287,7 @@ function popPart(c, power) {
 // A hit knocks coins off the car: they burst out as golden puffs.
 function spillCoins(c, n) {
   const lost = loseCoins(c, n);
-  if (lost) race.glow.coins(new THREE.Vector3(c.x, c.y + 1.6, c.z), lost * 10);
+  if (lost) race.glow.spill(new THREE.Vector3(c.x, c.y + 1.6, c.z), lost * 10);
   return lost;
 }
 
@@ -1335,7 +1334,7 @@ if (DEBUG) window.PANA_GHOST = () => race.ghost ? { lap: race.ghost.lap, clock: 
 // back to the last safe stretch of road and drops it there, minus two coins.
 function rescue(c) {
   if (c.rescueT > 0 || c.done || race.state !== 'go') return false;
-  Object.assign(c, { rescueT: RESCUE_TIME, rescued: false, drift: 0, driftT: 0, driftExitT: 0, boost: 0, trick: false, hopping: false, outT: 0, stuckT: 0, spin: 0 });
+  Object.assign(c, { rescueT: RESCUE_TIME, rescued: false, drift: 0, driftT: 0, driftExitT: 0, boost: 0, trick: false, trickTap: null, hopping: false, outT: 0, stuckT: 0, spin: 0 });
   c.phaseT = RESCUE_TIME + RESCUE_GHOST_TIME;
   spillCoins(c, 2);
   say(c, LINES.rescue, 1.3);
@@ -1459,49 +1458,33 @@ function collidePair(a, b) {
 
 // Sparks, stall smoke and draft streaks live in drift-fx.js.
 
+const quietDrive = matchMedia('(prefers-reduced-motion: reduce)');
 function syncCar(c, dt) {
   const car = c.car;
-  car.root.position.set(c.x, c.y, c.z);
-  // a peel spins the car around twice, easing out
-  const k = 1 - c.spin / SPIN;
-  // A drift swings the tail out; a trick spins the car once in the air.
-  c.driftYaw += ((c.drift ? c.drift * 0.42 : 0) - c.driftYaw) * Math.min(1, dt * 9);
-  if (c.trick) c.trickT += dt;
-  const trickSpin = c.trick ? Math.min(1, c.trickT / 0.45) * Math.PI * 2 : 0;
-  car.root.rotation.y = c.h + c.driftYaw + trickSpin + (c.spin > 0 ? (1 - (1 - k) ** 3) * Math.PI * 4 : 0);
+  const calm = cameraStyle === 'suave' || quietDrive.matches;
+  const spin = c.spin > 0 ? (1 - (c.spin / SPIN) ** 3) * Math.PI * 4 : 0;
+  poseRacer(c, dt, spin, calm, T);
   driftFx?.driftSparks(race.puffs, c, dt);
-  race.skidMarks.lay(c, dt);
+  race.skidMarks.lay(c, dt, calm);
   syncVulture(c, dt);
-  car.tumble.rotation.set(c.pitch, 0, c.roll);
 
   // springy suspension: squat, dive and lean, exaggerated
   const lean = Math.max(-1, Math.min(1, c.latAcc / 60));
   const dive = Math.max(-1, Math.min(1, c.longAcc / 40));
   const heave = c.heave.step(0, 160, 7, dt);
-  const sp = c.sp.step(c.onGround ? -dive * 0.12 : 0.05, 140, 6, dt);
-  const sr = c.sr.step(c.onGround ? -lean * 0.16 : 0, 140, 6, dt);
+  const sp = c.sp.step(c.onGround ? -dive * .095 : .05, 150, 12, dt);
+  const sr = c.sr.step(c.onGround ? -lean * .16 - c.driftYaw * .085 : 0, 150, 11, dt);
   car.chassis.position.y = heave * 0.15 + (c.onGround ? Math.sin(race.clock * 22 + c.def.num) * 0.012 * Math.min(1, Math.abs(c.vf) / 8) : 0);
   car.chassis.rotation.x = sp;
   car.chassis.rotation.z = sr;
-  const boostStretch = c.boost > 0 ? Math.min(0.18, c.boost * 0.16) : 0;
+  const boostStretch = c.boost > 0 && !calm ? Math.min(.055, c.boost * .14) : 0;
   const hopSquash = Math.max(-0.22, Math.min(0.22, heave * 0.08));
   car.chassis.scale.set(
     1 - boostStretch * 0.35 - hopSquash * 0.4,
     1 - boostStretch * 0.45 + hopSquash,
     1 + boostStretch - hopSquash * 0.35
   );
-  if (c.boost > 0.4 && c.isPlayer) {
-    c.afterimageT = (c.afterimageT || 0) - dt;
-    if (c.afterimageT <= 0) {
-      c.afterimageT = 0.085;
-      race.shockwaves.afterimage(car.chassis, { color: pick(flameFor(c)), duration: 0.24 });
-    }
-  }
 
-  for (const w of car.wheels) {
-    w.spin.rotation.x += c.vf * dt / car.radius;
-    if (w.front) w.steer.rotation.y = c.steer * 0.45;
-  }
   if (car.flag) car.flag.rotation.x = Math.sin(race.clock * 14) * 0.3 * Math.min(1, Math.abs(c.vf) / 8);
 
   // the driver: big head lags behind every bump and turn
@@ -1509,7 +1492,7 @@ function syncCar(c, dt) {
   if (!(car.driverCard || car.far) || driverCards.showRival(car, c, [race.camera, race.p2 && race.camera2])) {
     d.neck.rotation.z = c.headLag.step(-lean * 0.5 + sr * 2, 90, 5, dt);
     d.neck.rotation.x = -dive * 0.25 + c.heave.v * 0.01;
-    d.neck.rotation.y = c.steer * 0.45;
+    d.neck.rotation.y = c.steer * .45 - c.driftYaw * .75;
     const open = c.scream > 0 || c.honkT > 0 || (!c.onGround && c.airTime > 0.3);
     d.update(dt, { open, dizzy: c.dizzy > 0, look: c.steer });
   }
@@ -1524,6 +1507,7 @@ function syncCar(c, dt) {
 }
 
 function updateRace(dt, presentation = true) {
+  race.glow.step(dt);
   race.screens.tick(race.state, race.count, race.cars, dt, standings(), race.clock);
   if (race.state === 'count') {
     // Online, the room's start time drives every countdown at once.
@@ -1609,8 +1593,9 @@ function updateRace(dt, presentation = true) {
 // HUD text is written only when it changes: a write invalidates layout even when equal.
 function setText(id, text) { const el = $(id); if (el.textContent !== text) el.textContent = text; }
 function presentRace(dt) {
+  driftFx?.stepSparks(dt);
   for (const c of race.cars) { syncCar(c, dt); gatesApi?.sync(c, dt); race.props.sync(c); }
-  race.props.update(dt); race.coinFeel.tick(dt);
+  race.props.update(dt);
   if (race.ghost) { syncCar(race.ghost.car, dt); gatesApi?.sync(race.ghost.car, dt); }   // the replay turns lancha on river runs too
   race.sky.update(race.clock, T.def.palette?.daylight ?? 1);
   tickWind(race.clock, T?.def.rain ? 1.45 : 1);
@@ -1650,7 +1635,7 @@ function presentRace(dt) {
 
   // speedometer + boost bar
   race.hud.update(race, order, dt);
-  setSpeedLines(Math.max(p.boost > 0 ? Math.min(0.85, p.boost) : 0, race.feelLines || 0));
+  setSpeedLines(.35 * Math.max(Math.min(.85, p.boost), race.feelLines || 0));
   const boost = $('boost');
   const ratio = Math.min(1, Math.abs(p.vf) / (p.tune.top * 1.5));
   const lit = Math.round(ratio * 8);

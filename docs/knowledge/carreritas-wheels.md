@@ -92,8 +92,9 @@ grip floor when `roadGripAt` reports wet (0..1).
 - `npm run check` passes.
 - `games/carreritas/tests/wheels.browser.js`: composeTune ordering/purity, garage
   flow (stats recompute, persistence across reload), drift sim (palo > calle
-  `|vr|` on the stadium) and mud sim (barro > calle speed at roughness 1 in La
-  Selva). Run with the server up: `node games/carreritas/tests/wheels.browser.js`.
+  `|vr|` on the stadium) and mud sim (barro > calle speed at roughness 1).
+  The test enables La Selva's mud settings on the grass in Los Llanos for
+  that page only. Run with the server up: `node games/carreritas/tests/wheels.browser.js`.
 
 ## Notes for agents
 

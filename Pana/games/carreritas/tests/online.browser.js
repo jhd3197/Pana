@@ -15,7 +15,9 @@ async function player(name) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
   await context.addInitScript((n) => {
     localStorage.setItem('pana:name', n);
-    localStorage.setItem('pana:settings', JSON.stringify({sound:false,music:false,quality:'baja'}));
+    // Keep both software WebGL views light enough to send poses during turns.
+    localStorage.setItem('pana:settings', JSON.stringify({ sound: false, music: false,
+      quality: 'baja', resolution: .75, shadows: 'off', antialias: false, autoScale: false }));
   }, name);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
@@ -72,7 +74,7 @@ try {
   await until(guest, () => getNet().state.track === 'llanos');
   await chooseCar(guest, 1);
   await until(host, (id) => getNet().state.players.find(p => p.id === id)?.car === 1, g.id);
-  assert.equal(await guest.evaluate(() => document.getElementById('track-name').textContent), 'Pana Desierto');
+  assert.equal(await guest.evaluate(() => document.getElementById('track-name').textContent), 'Los Llanos');
   assert.equal(await guest.isDisabled('#t-next'), true, 'guests cannot change the track');
   assert.equal(await guest.isDisabled('#play'), true, 'guests cannot start');
   step('host picks the track, guest picks a car');
@@ -153,7 +155,8 @@ try {
   await host.context().close();
   await until(guest, () => getNet().isHost && race.cars.filter(c => c.bot).every(c => !c.remote), null, 15000);
   const before = await guest.evaluate(() => race.cars.filter(c => c.bot).map(c => c.prog + c.lap * 1e5));
-  await guest.waitForTimeout(1500);
+  await until(guest, previous => race.cars.filter(c => c.bot)
+    .some((c, i) => c.prog + c.lap * 1e5 !== previous[i]), before, 15000);
   const after = await guest.evaluate(() => race.cars.filter(c => c.bot).map(c => c.prog + c.lap * 1e5));
   assert.ok(after.some((v, i) => v !== before[i]), 'bots keep driving under the new host');
   step('host handoff keeps the bots racing');

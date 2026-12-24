@@ -1,5 +1,10 @@
 # Carreritas online (Colyseus)
 
+The existing pose flags carry brake lights in bit 11 and cosmetic barrel
+roll in bits 12–18 (128 steps per turn). Interpolate across zero using the
+shortest angular difference. Slot 5 always holds the physical bank, so a
+reconnecting driver recovers a valid attitude even during a roll.
+
 ## Temporary protection and item waves
 
 `FLAG.phase = 1024` carries start/rescue/pileup protection in the existing

@@ -15,7 +15,7 @@ try {
   await page.goto(`${origin}/g/carreritas/?debug&auto&track=estadio`);
   await page.waitForFunction(() => window.getActiveTrack && garage.car);
   const ids = await page.evaluate(() => TRACKS.map(t => t.id));
-  assert.deepEqual(ids, ['estadio', 'llanos', 'delta', 'galipan']);
+  assert.deepEqual(ids, ['estadio', 'llanos', 'delta', 'galipan', 'saltos']);
   const accessoryError = await page.evaluate(async () => {
     const THREE = await import('three');
     const { detachable } = await import('/engine/models/vehicles/car-kit.js');

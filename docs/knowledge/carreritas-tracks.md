@@ -1,5 +1,133 @@
 # Carreritas track system
 
+## Los Llanos and Delta de los Caños
+
+Both jumps use the normal steering, gravity, trick and item systems. The
+centre of the car must cross the target plane forwards while airborne.
+The timer starts at the crossing. The two outside lanes stay open and a
+miss never moves the car. The Salto Turquesa ramp, the rodeo jump and
+the floating ramp share the deck paint and side constraint in
+`tracks/stunt-ramp.js`. Chain the previous `constrainMotion` callback
+when adding any observer. The later open-water bank check must still run.
+
+In Los Llanos the centre pad at 13.4% feeds an 18 m slatted ramp starting
+at 14.2%. The 4.2 m lip points down the first estero crossing. The bull's
+nose ring sits 19 m beyond it and 7.7 m above the bridge. Its bottom half
+is light so it leaves the road clear. A centred 52.5 m/s launch carries
+roughly 55 m and earns 2.05 seconds of turbo. The other caño crossing
+at 60–62.7% has 64 harp strings in one instanced mesh. Two independent
+light sweeps follow the local players, leading them by 18 m.
+
+In Delta the submerged roadway is 0.8 m below the lagoon. Use the water
+level for the base of both the visible ramp and its support height.
+`openWater.surfaceAt` continues to return the undisturbed waterline,
+so the vehicle stays a boat throughout the jump. The run-up starts at
+52.5%, rises 4.45 m over 16 m and aims at the breaking wave 17 m past
+the lip. The profile `t * (1.38 - .38 * t)` eases the grade at the lip.
+A linear ramp sent a boosted boat more than 10 m wide in the bend at
+52 m/s. At 33 m/s a clean jump crests about 5 m above the lagoon
+and lands about 25 m past the lip. The 1.95 second turbo carries the
+boat toward the boxes at 58%. A landing on water uses the boat's splash
+and the wake stops above the surface. The two toninas start their arcs
+31 m before the lip. Reduced motion holds them at the crest and disables
+the moving wave, spray, streamers and animated harp lighting.
+
+`stunts.browser.js` measures each ramp against its rendered triangles,
+checks both bypass lanes, drives the jumps and returns to dry land.
+Both ramps measured within 2.2 cm of their support height. The test drives
+18 launches per track from three speeds, three lateral offsets and two
+angles. The widest landing was 5.68 m off centre in Los Llanos and 8.43 m
+in Delta. On the regular AI line 1.37 and 1.72 seconds of turbo remained
+on landing respectively.
+`stunts-online.browser.js` checks two players loading and driving both
+maps, exchanging positions and switching circuits in one room.
+
+## El Estadio
+
+El Estadio uses the generic asphalt ribbon with its own `roadShoulders`
+builder. The painted kerb, seal and raked gravel share one textured mesh.
+Their cross sections meet the asphalt at its rendered height and sink into
+the 1 m infield. The lower lip at each shortcut lets the planks meet the
+road. Keep the green terrain continuous underneath. Painting gravel on
+the 7 m terrain grid left a blurred band across both sides of every bend.
+
+The turf map is generated after placing the grandstands, shortcuts and
+trees. Its soft shade and mower passes work with shadow maps disabled.
+The scenery owns the turf texture and the shoulder owns its tile and
+material. Switching to Los Llanos and back released all three and
+recreated the same vertex positions. Downward rays at 72 stations hit
+both shoulders at 8.6 m and 11.5 m offsets. All 216 lane samples matched
+the support height plus the 12 cm asphalt lift within 1 mm.
+
+The 2,223.86 m circuit retains its flat centreline, 16.60 m minimum radius
+and the wooden cut across the scoreboard chicane. The eight grandstands
+share a fan mesh and a flag mesh. The shader animates a crowd wave unless
+reduced motion is on. The starting marks share the grid slot calculation.
+The four paddock bays stand outside the turn with a viewing bridge at
+44.1% of the lap. The normal chase camera is unchanged.
+
+After the supply row at 49%, the right boost feeds a second shortcut
+from 50.8% to 62% of the lap. It trades 249 m on asphalt for 194 m of
+narrow decking. It still carries the normal unboosted plank speed penalty.
+The 12 m rise follows a cubed sine with level ends. Use `plankElevation`
+for both the rendered boards and `plankHeight`. While both wheel samples
+are on the bridge, compare the last supporting height against the deck.
+Comparing against the flat road far below causes repeated hops downhill.
+Within 24 m of the bridge exit, `mergeGuard` keeps the outer wall active
+for racers already on the asphalt. Without this check, a car running
+wide can cross the last few planks and drive straight off the circuit.
+
+The nine coins follow the deck from 26% to 74% of its length. They mark
+the line over the blind crest. Four paired steering runs at 60 Hz collected
+all nine and took 8.18–8.22 s via the entry boost versus 8.92–9.22 s on
+the main road. Both started at 48.4% of the lap at 35 m/s and ended at
+63.2%. The time advantage depends on the line and loadout.
+`estadio.browser.js` checks both approaches to the merge,
+bridge surface, overhead clearance and stands. `maps.browser.js` drives
+three laps of the main circuit.
+
+## Salto Turquesa
+
+The public `saltos` circuit is a standalone race. It borrows Delta's calipso
+track and leaves the four stages of Copa Pana unchanged. The 2.739 km lap has
+a 33.1 m minimum radius and a maximum centreline grade of 0.251. Its spiral
+climbs around a waterfall on a 19-degree bank. The decks at (−62, 210) are
+about 52.7 m apart. Use `heightAtS(s)` as the hint for both sides of a banked
+ribbon and its roadside props. At a crossing, XZ alone can select the other
+deck even when the centreline was sampled correctly. The standard asphalt
+sits 12 cm above physical support. The magnet's last coin contact test also
+needs the same height check as the swept pickup. Drafting stops across an
+8 m height difference. On layered roads a homing item follows the road
+until it is within 16 m vertically of its target. This keeps the chancleta
+from diving through the bridge. In the chase view a positive change in
+`atan2(dx, dz)` is a left turn, so the boards belong at positive offsets
+with the chevrons pointing left.
+
+The glass crest (27.9–39.8% of the lap) and landing (68.6–73.1%) use
+material groups on the three-column banked road. Keep the underside of the
+viaduct open on the same intervals. Its crossbeams sit below the driving
+surface. The crest reaches 74 m above the lagoon. The two rock vaults on
+the descent leave an open skylight at 48.1% and more than 10 m of clearance
+across all three measured lanes. Macaws follow the bank at each fly-by.
+
+The green strip before the ramp feeds an 18 m run-up with a 3.6 m lip.
+The landing drops 14 m. A boosted centre run carries the car about 72–80 m
+past the lip. The cyan and gold rings sit 22 and 46 m from the lip and
+grant 1.8 and 2.3 seconds of turbo respectively. A car must cross each
+plane forwards in the air. Keep the two bypass lanes open. A grounded car
+entering the tall side of the wedge would otherwise gain its full height in
+one simulation tick, so `constrainMotion` slides it along the face instead.
+The standard race pose carries the boost to peers. Each local driver has a
+separate trail. Comfort mode disables trails and reduced motion also hides
+the macaws and stops the rims expanding.
+
+`saltos.browser.js` probes the road at 600 positions, drives the crossing,
+checks the vaults, both rings and bypasses, follows a chancleta through the spiral, checks
+reduced motion and rebuilds the islands after a map switch.
+`maps.browser.js` covers three laps and item rows. `menu-flow.browser.js`
+selects this track through the host's grid and drives two real clients.
+The menu render uses `--track saltos --menu --view -.23:.51:1.13`.
+
 For the tested full-map improvement workflow and Bululu's coastal profile,
 see `carreritas-map-improvements.md`.
 

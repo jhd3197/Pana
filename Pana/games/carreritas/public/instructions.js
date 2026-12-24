@@ -4,8 +4,9 @@ import { loc } from '/engine/i18n.js';
 export default {
   goal: loc('Termina las vueltas antes que los demás carros y sube al podio.'),
   howTo: [
-    loc('Mantén el botón de derrape y gira para tomar las curvas. Suelta al salir de la curva: el carro se estabiliza y las chispas dan turbo. Saltando con el derrape puedes hacer trucos en el aire.'),
-    loc('Rompe cajas de madera para conseguir objetos: llevas hasta dos y lanzas el elegido hacia adelante o hacia atrás. Cada moneda da un poquito más de velocidad, y al final de la carrera se cambian por mangos para el taller.'),
+    loc('Mantén el derrape y gira. En una curva en S, cambia de lado sin soltar para conservar la carga. Suelta con chispas para ganar turbo.'),
+    loc('En el aire, pulsa derrape para girar. Si también marcas izquierda o derecha, haces un tonel. Complétalo y aterriza de pie para ganar más turbo.'),
+    loc('Rompe las cajas azules para conseguir objetos. Puedes llevar dos y lanzarlos hacia adelante o hacia atrás. Evita las cajas con franja roja y mecha. Cada moneda te da más velocidad y al final se cambia por mangos para el taller.'),
     loc('Si te quedas atascado, pide rescate al zamuro: sales y vuelves como fantasma durante 3 segundos.'),
   ],
   sections: [{ title: loc('Manejar'), rows: [

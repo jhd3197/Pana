@@ -16,8 +16,8 @@ function create(T){
         float seed=fract(sin(lane*127.1)*43758.5453);
         float strand=pow(max(0.,cos((angle+3.141593)*density*6.283185)),18.);
         float travel=fract(radius*1.15-time*(.9+seed*.8)+seed);
-        float edge=smoothstep(.33,.58,radius)*(1.-smoothstep(.85,1.15,radius));
-        float streak=strand*smoothstep(.52,.8,travel)*edge*speed*.52;
+        float edge=smoothstep(.42,.72,radius)*(1.-smoothstep(.85,1.15,radius));
+        float streak=strand*smoothstep(.6,.82,travel)*(1.-smoothstep(.85,1.,travel))*edge*speed*.13;
         float d=length((vUv-sun)*vec2(aspect,1.));
         float glow=(exp(-d*d*90.)*.17+exp(-d*d*12.)*.055)*glare;
         float alpha=min(.3,streak+glow);
@@ -25,6 +25,7 @@ function create(T){
       }`});
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
   mesh.name='bululu-driving-effects';mesh.frustumCulled=false;mesh.renderOrder=10000;
+  mesh.userData.dispose=()=>material.dispose();
   mesh.onBeforeRender=(_renderer,_scene,cam)=>{
     const s=states.get(cam);
     uniforms.speed.value=s?.T===T?s.speed:0;uniforms.glare.value=s?.T===T?s.glare:0;
@@ -36,12 +37,13 @@ function create(T){
 }
 
 export function updateDrivingEffects(T,cam,p,race,comfort,look,dt){
-  if(!T.def.drivingEffects)return;
+  if(!T.def.drivingEffects){states.delete(cam);return;}
   if(!T.group.getObjectByName('bululu-driving-effects'))create(T);
   let s=states.get(cam);
   if(!s||s.T!==T){s={T,time:0,speed:0,glare:0,sun:new THREE.Vector2(),timer:0,blocked:false};states.set(cam,s);}
   s.time+=dt;
   const enabled=!comfort&&!look&&race.mode!=='battle';
+  T.updateBoostTrails?.(p, race, enabled, dt);
   const velocity=Math.abs(p.vf||0),fast=THREE.MathUtils.smoothstep(velocity,28,64);
   const target=enabled?(p.boost>0?Math.max(fast,.72)*THREE.MathUtils.smoothstep(velocity,8,24):fast*.38):0;
   s.speed=enabled?THREE.MathUtils.lerp(s.speed,target,Math.min(1,dt*8)):0;

@@ -8,9 +8,9 @@ const { PREMIUM_MUSIC = { songs: {}, styles: {}, remap: {} }, PREMIUM_TRACKS = [
 const BORROWED = Object.fromEntries(PREMIUM_TRACKS.filter(t => t.music).map(t => [t.id, t.music]));
 export { STYLES, SONGS, noteFor, createMusic } from '/engine/music.js';
 Object.assign(SONGS, PREMIUM_MUSIC.songs);
-export const TRACK_STYLE = { estadio: 'estadio', llanos: 'joropo', delta: 'calipso', galipan: 'andina', ...PREMIUM_MUSIC.styles, ...Object.fromEntries(Object.entries(BORROWED).map(([id, m]) => [id, m.style])) };
+export const TRACK_STYLE = { saltos: 'calipso', estadio: 'estadio', llanos: 'joropo', delta: 'calipso', galipan: 'andina', ...PREMIUM_MUSIC.styles, ...Object.fromEntries(Object.entries(BORROWED).map(([id, m]) => [id, m.style])) };
 export const GARAGE_SONG = 'carreritas-garaje', RESULTS_SONG = 'carreritas-podio';
-const SONG_REMAP = { galipan: 'llanos', ...PREMIUM_MUSIC.remap, ...Object.fromEntries(Object.entries(BORROWED).map(([id, m]) => [id, m.song])) };
+const SONG_REMAP = { saltos: 'delta', galipan: 'llanos', ...PREMIUM_MUSIC.remap, ...Object.fromEntries(Object.entries(BORROWED).map(([id, m]) => [id, m.song])) };
 export const songFor = (trackId, mode) => mode === 'battle' ? 'carreritas-batalla' : `carreritas-${SONG_REMAP[trackId] || trackId}`;
 // The jingle over the results: a fanfare for first, a friendly one otherwise.
 export const finishSting = (won) => won ? 'carreritas-gana' : 'carreritas-meta';

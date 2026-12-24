@@ -1,17 +1,12 @@
 // Two independent clients prove rain scheduling and temporary ghost pose bits
 // over the real room relay. Gameplay advances manually; clocks stay real-time.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-const require=createRequire(import.meta.url);
-const {chromium}=require(process.env.PANA_PLAYWRIGHT_PATH||'playwright');
-const browser=await chromium.launch({headless:true,...(process.env.PANA_BROWSER_PATH?{executablePath:process.env.PANA_BROWSER_PATH}:{})});
-const origin=process.env.PANA_TEST_URL||'http://localhost:8461',code='feedback'+Math.random().toString(36).slice(2,8);
-const errors=[];
+import { launch, openGame } from '../../../tests/browser-kit.js';
+const browser=await launch();
+const code='feedback'+Math.random().toString(36).slice(2,8);
 const until=(p,fn,arg)=>p.waitForFunction(fn,arg,{timeout:60000,polling:100});
 async function client(lead) {
-  const context=await browser.newContext({viewport:{width:1000,height:700}});
-  const p=await context.newPage();p.on('pageerror',e=>errors.push(String(e)));
-  await p.goto(`${origin}/g/carreritas/?debug&manual&room=${code}${lead?'&lead=1':''}`);
+  const p=await openGame(browser,'carreritas',{ room:code, query:`debug&manual&pana-shadows=off&pana-resolution=0.75${lead?'&lead=1':''}` });
   await until(p,()=>window.getNet?.()?.state.players.length>0);
   return p;
 }
@@ -165,6 +160,6 @@ try {
     return {transferred,expired:bots.every(c=>c.phaseT===0&&!c.phaseRemote)};
   });
   assert.deepEqual(takeover,{transferred:true,expired:true});
-  assert.deepEqual(errors,[]);
+  assert.deepEqual([...host.errors,...guest.errors],[]);
   console.log('Two clients: start ghost, delayed staggered rain, bounded payload, long-range chancleta hit, rescue expiry and protected-bot host handoff passed.');
 } finally {await browser.close();}

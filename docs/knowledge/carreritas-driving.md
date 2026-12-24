@@ -1,5 +1,35 @@
 # Carreritas driving and drift assistance
 
+## Linked drifts and air tricks
+
+The local charge trails reach 1.26 m at purple and up to 1.9 m on release.
+The release fades in 0.28 s independently of turbo duration. Each spark
+projects its velocity relative to the car into the camera plane. Step the
+drift field once in `presentRace` before emitting at the two tire patches.
+Wall time makes sparks run ahead of a slow-motion car. Stepping per camera
+would age them twice in split screen.
+
+`driftSlip` redirects forward speed into lateral speed while turning into a
+drift. It conserves the squared speed and stops adding slip at 14.5% of
+forward speed. Countersteering stops feeding the slide and uses a steering
+response of 15/s. Tire grip then catches the car. An opposite input beyond
+55% for 0.18 s transfers the drift only when the approaching bend also
+reverses by more than 0.12 rad. The transfer keeps charge and heat. A brief
+correction or a straight leaves the current direction alone.
+
+The last 0.12 s of a ramp accepts a trick tap without triggering a ground
+hop. Store the tap and its direction for up to 0.23 s. Above 35% steering,
+the trick rotates the model about its longitudinal axis. A neutral tap spins
+it around the vertical axis. Under 0.4 s of estimated flight, use a short
+tilt instead of attempting a full revolution. Only a completed barrel roll
+on a clean landing adds 0.25 s to the larger of remaining turbo and normal
+trick reward, up to 2.5 s. This lets the roll and a turbo ring both pay.
+
+`driving-moves.browser.js` drives the S in El Estadio and the Los Llanos
+ramp with real controls. The presentation pivot never changes physical
+roll, flight path or landing eligibility. Suave and reduced motion keep
+the reward without the full camera-facing spin or release trails.
+
 ## Driving camera
 
 `chase-camera.js` loads on race entry and owns presentation only. Its pure

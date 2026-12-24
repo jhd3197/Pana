@@ -259,6 +259,7 @@ export function createTransformGates({ race, sound, track }) {
       t.group?.add(built.group);
       t.animated.push({ userData: { tick: built.tick } });
       if (t.openWater) {
+        t.openWater.splashdown = splashdown;
         const own = t.constrainMotion;
         t.constrainMotion = (c, previous) => { own?.(c, previous); const impact=keepAfloat(t.openWater,t,c,previous);if(impact>0){c.vx*=.8;c.vz*=.8;}knock(c,impact); };
       }
@@ -340,7 +341,10 @@ export function createTransformGates({ race, sound, track }) {
         if (lancha.group.visible) lancha.update(dt, { x: c.x, z: c.z, steer: c.steer || 0, throttle: 1, v: c.vf || 0,
           vy: c.vy || 0, air: c.onGround === false ? 1 : 0, turbo: c.boost || 0 }, race.clock);
       }
-      if (c.boat && k > 0.5) wake(c, dt);
+      if (c.boat && k > 0.5 && c.onGround) {
+        const water = track().openWater?.surfaceAt(c.x,c.z,c.y);
+        if (water == null || c.y < water + .35) wake(c, dt);
+      }
     },
   };
 }

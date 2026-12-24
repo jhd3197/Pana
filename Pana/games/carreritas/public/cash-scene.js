@@ -52,5 +52,5 @@ export function createCashScene(canvas, { earned, awards=[earned], sound, progre
   const tick=now=>{if(disposed)return;elapsed+=Math.min(.1,(now-previous)/1000);previous=now;render();if(!ended)frame=requestAnimationFrame(tick);};
   const finish=()=>{elapsed=7;render();cancelAnimationFrame(frame);};
   if(reduced)finish();else frame=requestAnimationFrame(tick);
-  return {finish,dispose(){disposed=true;cancelAnimationFrame(frame);pana.dispose();const geometries=new Set();for(const root of [scene,crate.pieces,coin,mango])root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);});geometries.forEach(g=>g.dispose());floor.material.dispose();renderer.dispose();renderer.forceContextLoss();}};
+  return {finish,dispose(){disposed=true;cancelAnimationFrame(frame);pana.dispose();crate.disposePaint();const geometries=new Set();for(const root of [scene,crate.pieces,coin,mango])root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);});geometries.forEach(g=>g.dispose());floor.material.dispose();renderer.dispose();renderer.forceContextLoss();}};
 }

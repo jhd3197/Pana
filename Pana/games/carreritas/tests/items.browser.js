@@ -1,24 +1,18 @@
 import { chooseCar, menuClick, menuStep } from './menu-helpers.js';
-// npm start, then node this file. Uses the same optional runtime paths as maps.browser.js.
+import { launch, openGame, waitFor } from '../../../tests/browser-kit.js';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PANA_PLAYWRIGHT_PATH || 'playwright');
-const browser = await chromium.launch({ headless: true,
-  ...(process.env.PANA_BROWSER_PATH ? { executablePath: process.env.PANA_BROWSER_PATH } : {}) });
-const origin = process.env.PANA_TEST_URL || 'http://localhost:8461';
+const browser = await launch();
+const query = 'debug&manual&track=estadio';
 const output = process.env.PANA_TEST_ARTIFACTS || join(tmpdir(), 'carreritas-qa');
 await mkdir(output, { recursive: true });
-const errors = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  page.on('pageerror', error => errors.push(String(error)));
   // Keep the real input handlers and renderer, but step simulation explicitly.
-  await page.goto(`${origin}/g/carreritas/?debug&manual&track=estadio`);
-  await page.waitForFunction(() => window.garage?.car);
+  const page = await openGame(browser, 'carreritas', { query });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await waitFor(page, () => window.garage?.car);
   await menuStep(page, 'car');
   for (let i = 0; i < 16; i++) {
     await chooseCar(page, i);
@@ -37,7 +31,7 @@ try {
   }
   await chooseCar(page, 0);
   await menuClick(page, '#play');
-  await page.waitForFunction(() => race.state === 'count');
+  await waitFor(page, () => race.state === 'count');
 
   const pickups = await page.evaluate(async () => {
     const { addItem, canBlock } = await import('./item-rules.js');
@@ -45,16 +39,21 @@ try {
     race.state = 'go'; race.count = 0;
     const visit = b => { c.x = b.x; c.y = b.y; c.z = b.z; items.update(1 / 60, [c], true); };
     const a = items.boxes[0], b = items.boxes[1], full = items.boxes[2];
+    const sockets = race.scene.getObjectByName('supply-sockets');
+    const charge = sockets.geometry.getAttribute('charge');
+    const ready = sockets.count === items.boxes.length && charge.getX(0) === 1;
     visit(a); visit(b);
     const two = c.inventory.every(Boolean), opening = c.inventory.every(i => i?.rolling > 0);
     const original = JSON.stringify(c.inventory.map(i => i.kind));
     visit(full);
     const fullIntact = full.down === 0 && full.m.visible && JSON.stringify(c.inventory.map(i => i.kind)) === original;
-    const broken = !a.m.visible && items.fragments.pieces.length > 0;
+    const broken = !a.m.visible && items.fragments.pieces.length > 0 && charge.getX(0) < .05 && charge.getX(2) === 1;
     // Fragments settle against local ground and the crate returns on schedule.
     c.x += 40;
-    for (let i = 0; i < 180; i++) items.update(1 / 60, [], true);
-    const respawn = a.down === 0 && a.m.visible && items.fragments.pieces.length === 0;
+    for (let i = 0; i < 75; i++) items.update(1 / 60, [], true);
+    const halfway = !a.m.visible && Math.abs(charge.getX(0) - .5) < .05;
+    for (let i = 75; i < 180; i++) items.update(1 / 60, [], true);
+    const respawn = ready && halfway && charge.getX(0) === 1 && a.down === 0 && a.m.visible && items.fragments.pieces.length === 0;
     c.inventory = [null, null];
     for (const coin of items.coins.slice(0, 12)) visit(coin);
     const coins = c.coins, total = c.coinsCollected;
@@ -80,7 +79,7 @@ try {
     art.visual.traverse(o=>{if(o.isMesh)meshes.push(o);});
     const stats={meshes:meshes.length,triangles:meshes.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),
       fragments:art.pieces.children.length,shared:race.items.boxes[0].m.children[0].geometry===race.items.boxes[1].m.children[0].geometry};
-    for(const m of [...meshes,...art.pieces.children])m.geometry.dispose();return stats;
+    for(const m of [...meshes,...art.pieces.children])m.geometry.dispose();art.disposePaint();return stats;
   });
   assert.equal(crateCost.meshes,1,'crate colours and mango badges share one draw');
   assert.ok(crateCost.triangles<326&&crateCost.fragments<26,'less geometry than the former crate');
@@ -115,7 +114,11 @@ try {
     const peel = race.items.peels[0].m.position;
     const peelBack = (peel.x - owner.x) * Math.sin(owner.h) + (peel.z - owner.z) * Math.cos(owner.h) < -3;
     reset(); addItem(owner, 'jugo', 0); race.items.use(owner); const juice = owner.boost === 2.2;
-    return { shield, reserveNoShield, backwards, rearHit, triple, peelBack, juice };
+    reset(); addItem(owner, 'trampa', 0); race.items.use(owner);
+    const trap = race.items.peels[0].m;
+    const marked = !!trap.getObjectByName('trap-band') && !!trap.getObjectByName('spark');
+    const grounded = trap.getObjectByName('mango-item-crate').children[0].position.y === 0;
+    return { shield, reserveNoShield, backwards, rearHit, triple, peelBack, juice, marked, grounded };
   });
   for (const [name, value] of Object.entries(combat)) assert.ok(value, name);
 
@@ -171,7 +174,7 @@ try {
     !race.trackGroup.getObjectByName('held-mango'));
   assert.ok(clean, 'garage cleanup');
   await menuClick(page, '#play');
-  await page.waitForFunction(() => race.state === 'count');
+  await waitFor(page, () => race.state === 'count');
   assert.equal(await page.evaluate(() => race.player.coinsCollected), 0);
   assert.deepEqual(await page.evaluate(() => race.player.inventory), [null, null]);
 
@@ -179,16 +182,20 @@ try {
   const elevated = await page.evaluate(async () => {
     toGarage(); buildTrack('galipan'); await startRace(0);
     const c = race.player, coin = race.items.coins.reduce((a, b) => a.y > b.y ? a : b);
+    const children = race.trackGroup.children.length;
     c.x = coin.x; c.y = coin.y; c.z = coin.z;
     race.items.update(1 / 60, [c], true);
-    return { high: coin.y, coins: c.coins };
+    return { high: coin.y, coins: c.coins, extraMeshes: race.trackGroup.children.length - children,
+      hidden: !coin.m.visible, flying: !!document.querySelector('.pk-fly-coin'),
+      sparks: race.scene.getObjectByName('race-glow')?.geometry.drawRange.count ?? 0 };
   });
   assert.ok(elevated.high > 3); assert.equal(elevated.coins, 1);
+  assert.ok(elevated.hidden && !elevated.flying, 'the pickup goes straight to the counter');
+  assert.equal(elevated.extraMeshes, 0, 'no duplicate coin follows the car');
+  assert.equal(elevated.sparks, 0, 'collecting a coin does not spray particles');
 
-  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  mobile.on('pageerror', error => errors.push(String(error)));
-  await mobile.goto(`${origin}/g/carreritas/?debug&manual&track=estadio`);
-  await mobile.waitForFunction(() => window.garage?.car);
+  const mobile = await openGame(browser, 'carreritas', { query, mobile: true });
+  await waitFor(mobile, () => window.garage?.car);
   await mobile.locator('.pana-rotate').waitFor({state:'visible'});
   await mobile.evaluate(async()=>{const {setSettings}=await import('/engine/settings.js');setSettings({orientation:'vertical'});});
   await mobile.locator('.pana-rotate').waitFor({state:'hidden'});
@@ -206,7 +213,7 @@ try {
   assert.ok(framed, 'portrait garage frames the entire car');
   await mobile.screenshot({ path: join(output, 'mobile-garage.png') });
   await menuClick(mobile, '#play');
-  await mobile.waitForFunction(() => race.state === 'count');
+  await waitFor(mobile, () => race.state === 'count');
   await mobile.evaluate(async () => {
     race.state = 'go'; race.count = 0;
     const { addItem } = await import('./item-rules.js');
@@ -232,7 +239,7 @@ try {
     return item.right <= speed.x && speed.right <= innerWidth && position.right <= map.x;
   });
   assert.ok(narrow, 'narrow phone controls and position counter do not overlap');
-  assert.deepEqual(errors, []);
+  assert.deepEqual([...page.errors, ...mobile.errors], []);
   console.log(JSON.stringify({ pickups, combat, elevated, mobile: hud, artifacts: output }));
   console.log('Garage, crates, coins, inventory, combat, keyboard, touch and restart checks passed.');
 } finally { await browser.close(); }

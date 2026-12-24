@@ -2,6 +2,7 @@
 // pure functions only, no Three.js and no DOM.
 
 import { CAR_DEFINITIONS } from './car-definitions.js';
+import { trickRotation } from './drive-rules.js';
 import { TRACK_DEFINITIONS } from './track-definitions.js';
 import { WHEEL_DEFINITIONS } from './wheel-definitions.js';
 import { PAINTS, HORNS, FLAMES } from './shop.js';
@@ -74,13 +75,19 @@ export const aiVessels = (carId) => ({
 // A pose is a flat array so 20 Hz updates stay small:
 // [x, y, z, h, pitch, roll, vf, steer, spin, boost, flags, lap, prog, lost, coins]
 export const POSE_LENGTH = 15;
-export const FLAG = { ground: 1, dizzy: 2, open: 4, full: 8, done: 16, drift: 32, driftRight: 64, shield: 512, phase: 1024 };
+export const FLAG = { ground: 1, dizzy: 2, open: 4, full: 8, done: 16, drift: 32, driftRight: 64, shield: 512, phase: 1024, brake: 2048 };
+// Bits 12–18 carry a cosmetic roll, separate from physical roll so a
+// transfer of ownership never resumes with an upside-down collider.
+const ROLL_STEP = Math.PI * 2 / 128;
+export const poseRoll = flags => ((flags >> 12) & 127) * ROLL_STEP;
 // Drift charge level 0..3 rides in two more flag bits (×128).
 export const DRIFT_SHIFT = 7;
 
 const r2 = (v) => Math.round(v * 100) / 100;
 export function packPose(c) {
+  const roll = c.trickMove?.direction ? -c.trickMove.direction * trickRotation(c) : 0;
   const flags = (c.onGround ? FLAG.ground : 0) | (c.dizzy > 0 ? FLAG.dizzy : 0)
+    | (c.braking ? FLAG.brake : 0) | ((Math.round(roll / ROLL_STEP) & 127) << 12)
     | (c.scream > 0 || c.honkT > 0 || (!c.onGround && c.airTime > 0.3) ? FLAG.open : 0)
     | (!c.inventory?.includes(null) ? FLAG.full : 0) | (c.done ? FLAG.done : 0)
     | (c.drift ? FLAG.drift | (c.drift < 0 ? FLAG.driftRight : 0) | ((c.driftLvl || 0) << DRIFT_SHIFT) : 0)

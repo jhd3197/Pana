@@ -44,17 +44,15 @@ largest game and uses the shared lobby followed by Copa and the full-screen Tall
   `?debug`, then run `exportGhost()` in the console, drop the file in
   `public/ghosts/` and add the track id to `SHIPPED_GHOSTS` (only listed
   tracks are fetched). The ghost also turns lancha on river runs.
-- Race glow: `public/race-fx.js` (lazy; `race.glow` stub until it loads)
-  draws the turbo exhaust (`drive.js`, every boosting step), impact sparks
-  (wall hits in `drive.js`, `crash()` in game.js) and coin sparkles (pickup
-  and spill) on one additive `particles.js` field.
-- Drift presentation lives in its own modules: sparks and the charge smoke
-  plume in `public/drift-fx.js` (glowing point sprites from
-  `public/particles.js`: one draw per field, no polyhedra; sparks flicker red
-  in the overheat warning), skid marks in `public/skid-marks.js` (one
-  InstancedMesh ring buffer), purple-release slow-mo in `public/slow-mo.js`.
-  All three load lazily with the first race (the feats.js pattern): the
-  garage's first load is capped at 160 modules. The slow-mo scales only the
+- `public/race-fx.js` draws turbo embers, impact sparks and flecks from
+  spilled coins in one additive field. `race.glow` advances at each physics
+  step. Collecting coins only triggers the chime and HUD feedback.
+- `public/drift-fx.js` draws a fan of sparks at each rear tire and faint
+  smoke. The sparks turn red during the overheat warning. Each field in
+  `public/particles.js` costs one draw. `public/skid-marks.js` uses one
+  InstancedMesh ring buffer for tire marks. `public/slow-mo.js` handles the
+  purple release. All three load lazily to stay within the garage's initial
+  module budget. The slow-mo scales only the
   local frame accumulator — never the fixed step, never an online race clock.
 - Drift style scoring is pure math in `public/drift-score.js` (points rate,
   chain window, banking; unit-tested like rules.js) and its HUD combo meter in
