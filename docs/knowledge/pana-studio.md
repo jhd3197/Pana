@@ -1,5 +1,24 @@
 # Pana Studio
 
+## Rebusque concept board
+
+`/studio/assets/rebusque-board` previews the neighborhood; `rebusque-board-1`
+and `rebusque-board-3` show opening and festival stages. The `rebusque` pack
+also contains twelve shops at three levels. The board and individual previews
+use the same factories in `web/studio/models/rebusque.js`. Models own their
+label textures and expose disposal; no room, rules, hub entry or game exists.
+`usedBy` lists only Pana Studio until a game consumes these assets. The 24 outer
+stations comprise twelve shops and four each of events, locations and crossroads.
+The expanded board spans 14.4 m with 2.15 m of terrain relief, a hilltop
+lookout, market, pond and raised bridge. `rebusque-landscape.js` samples path
+ribbons against the same height function as terrain; horizontal shop lots sit
+above their highest corner. Interior paths are concept geometry, not a finalized
+movement graph. Studio's user-started animation samples boat bobbing, ripples
+and festival flags; no timers or game loop are created by the model.
+Use the table scaffold when implementing the eventual game and move these
+factories to its source without duplicating them. The focused
+`rebusque-studio.browser.js` suite checks all 39 previews and mobile framing.
+
 The **casas-coloniales** pack includes a house recipe editor on its six preset
 pages, three plants, **Calle de las flores** and an editable 50-house collection.
 **Acabado de paredes** offers clean paint, soft plaster, painted-brick accents

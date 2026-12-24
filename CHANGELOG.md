@@ -8,6 +8,9 @@ becomes the GitHub release's notes.
 
 ## Unreleased
 
+- **Rebusque tiene una maqueta 3D en Pana Studio.**
+  Explora un barrio con colina, mirador, estanque animado y puente en tres etapas, además de doce negocios con tres niveles de mejora; el juego todavía no está implementado.
+
 ## 0.14.0 - 2026-11-15
 
 - **Los mangos tienen el mismo icono en toda la app.**

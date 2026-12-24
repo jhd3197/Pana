@@ -13,6 +13,7 @@ import { TAMBOR } from './catalog/tambor.js';
 import { STOP } from './catalog/stop.js';
 import { CHAPITA } from './catalog/chapita.js';
 import { TRIFULCA } from './catalog/trifulca.js';
+import { REBUSQUE } from './catalog/rebusque.js';
 
 const adapted = (assets, source) => assets.map(asset => ({...asset, dependencies: [...(asset.dependencies || []), source]}));
 export const ASSETS = [
@@ -29,6 +30,7 @@ export const ASSETS = [
   ...adapted(STOP, '/studio/catalog/stop.js'),
   ...adapted(CHAPITA, '/studio/catalog/chapita.js'),
   ...adapted(TRIFULCA, '/studio/catalog/trifulca.js'),
+  ...adapted(REBUSQUE, '/studio/catalog/rebusque.js'),
 ];
 export const CATEGORIES = ['Todos', 'Personajes', 'Vestuario', 'Objetos', 'Fauna', 'Emblemas', 'Pueblo', 'Selva', 'Llanos', 'Vida llanera', 'Páramo', 'Desierto', 'Termales', 'Costa', 'Ruinas', 'Mina', 'Cementerio', 'Campamento', 'Atmósfera', 'Vegetación', 'Vehículos', 'Mapas'];
 export function sourcePath(url) {
