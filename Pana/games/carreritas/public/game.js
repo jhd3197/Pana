@@ -29,7 +29,7 @@ import { holdButton } from '/engine/touch.js';
 import { pixelRatio, bindRenderer, getSettings, onSettings, rendererOptions } from '/engine/settings.js';
 import { applyRaceQuality } from './quality.js';
 import { shout } from '/engine/kit.js';
-import { LAPS, lapsForTrack, RIVALS, AI_WHEELS, POSE_HZ, FINISH_GRACE_MS, fieldSize, rivalName, GP_INTERMISSION_MS, GP_MIN_READ_MS, gridSlot, cleanCosmetics, aiVessels, kitTunes } from './online-rules.js';
+import { LAPS, lapsForTrack, RIVALS, AI_WHEELS, POSE_HZ, FINISH_GRACE_MS, fieldSize, rivalName, GP_INTERMISSION_MS, GP_MIN_READ_MS, gridSlot, roomClock, cleanCosmetics, aiVessels, kitTunes } from './online-rules.js';
 import { clockText, wrapAngle, raceOrder, aiPedals, resolveContact } from './rules.js';
 import { CUPS, cupById, trophyName, cupTracks, difficultyById, rubberBand, cleanLaps, BALLOONS, BATTLE_TIME, battleOrder, battleOver } from './modes.js';
 import { abandonCup, advanceStage, beginStage, createCupSession, cupTrophy, finalizeStage, markRacing, markStarted, retryStage, seededOrder, cupSkill, standings as championshipStandings } from './cup-rules.js';
@@ -1524,7 +1524,7 @@ function updateRace(dt, presentation = true) {
       if (!race.netRace || net.now() - net.state.startAt < 1000) launchGrid();
     }
   } else if (race.state === 'go' || race.state === 'end') {
-    race.clock += dt;
+    race.clock = race.netRace ? roomClock(race.clock + dt, net.now(), net.state.startAt) : race.clock + dt;
     if (race.count > 0) {
       race.count -= dt; $('count').dataset.rev = '';
       if (race.count <= 0) $('count').textContent = '';
@@ -2025,7 +2025,7 @@ function syncRacers(s) {
     if (r.done) { c.done = true; c.time = r.time; }
     const owned = r.owner === net.id;
     if (owned && c.remote) {
-      // The host left: this client now drives the bots from where they were.
+      // The driver left or went silent: this client now drives the bots from where they were.
       c.remote = false; c.buf = [];
       c.phaseT = c.phaseRemote ? RESCUE_GHOST_TIME : (c.phaseT || 0);
       c.phaseRemote = false;

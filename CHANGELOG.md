@@ -8,6 +8,9 @@ becomes the GitHub release's notes.
 
 ## Unreleased
 
+- **Carreritas online: cambiar de pestaña ya no te quita la llegada.**
+  Tu tiempo sigue el reloj de la sala, y si el anfitrión se va a otra pestaña, los bots siguen corriendo para los demás.
+
 ## 0.15.0 - 2026-12-24
 
 - **En Carreritas, las chispas de las ruedas te muestran cuánto turbo llevas cargado.**

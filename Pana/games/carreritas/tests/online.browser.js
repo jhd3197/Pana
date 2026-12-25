@@ -85,8 +85,9 @@ try {
   h = await state(host); g = await state(guest);
   assert.equal(h.cars.length, 4, 'two panas plus two bots');
   assert.deepEqual(h.cars.map(c => c.id).sort(), g.cars.map(c => c.id).sort(), 'same roster on both screens');
-  assert.ok(h.cars.filter(c => c.bot).every(c => !c.remote), 'the host drives the bots');
-  assert.ok(g.cars.filter(c => c.bot).every(c => c.remote), 'the guest sees them as remote');
+  // Usually the host; a page that stalls at the start hands them over.
+  const drives = v => v.cars.filter(c => c.bot).every(c => !c.remote);
+  assert.notEqual(drives(h), drives(g), 'exactly one player drives the bots');
   step('race started on both screens with the same grid');
 
   // Live remote cars: the guest's view of the host's car lies on the path the
