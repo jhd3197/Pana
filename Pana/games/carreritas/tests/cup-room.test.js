@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import CarreritasRoom from '../server/room.js';
-import { GP_PROTOCOL, GP_MIN_READ_MS, GP_LOAD_TIMEOUT_MS, packPose } from '../public/online-rules.js';
+import { GP_PROTOCOL, GP_MIN_READ_MS, GP_LOAD_TIMEOUT_MS, DRIVER_SILENT_MS, CLOCK_SLIP_S, roomClock, packPose } from '../public/online-rules.js';
 import { standings } from '../public/cup-rules.js';
 
 function createTestRoom(options = {}) {
@@ -344,4 +344,38 @@ test('appearance is validated, frozen for all stages and shared with every clien
   assert.equal(room.cupSession.entrants.find(e=>e.id==='host').loadout,saved);
   assert.deepEqual(JSON.parse(room.state.racers.get('host').cosmetics),{paint:'caribe',horn:'fiesta',flame:'hielo'});
   assert.equal(room.cupSession.entrants.find(e=>e.id==='guest').loadout.paint,'fabrica');
+});
+
+test('a silent bot driver hands the bots to a racer still sending poses, for good', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const { room, send, join } = createTestRoom();
+  const { client: host } = join('host-1'), { client: guest } = join('guest-2');
+  send(host, 'start');
+  for (const p of room.state.players.values()) p.loaded = true;
+  room.tick();
+  t.mock.timers.setTime(room.state.startAt);
+  room.tick();
+  assert.equal(room.state.phase, 'race');
+  const owners = () => [...new Set([...room.state.racers.values()].filter(r => r.kind === 'bot').map(r => r.owner))];
+  const drive = client => send(client, 'p', { raceId: room.state.raceId, list: [validPosePacket(client.sessionId)] });
+  const run = (ms, ...clients) => { for (let at = 0; at < ms; at += 250) { t.mock.timers.tick(250); clients.forEach(drive); room.tick(); } };
+
+  run(DRIVER_SILENT_MS * 2, host, guest);
+  assert.deepEqual(owners(), ['host-1'], 'a driving host keeps the bots');
+  run(DRIVER_SILENT_MS * 2);
+  assert.deepEqual(owners(), ['host-1'], 'nobody is awake to take them');
+  run(DRIVER_SILENT_MS + 250, guest);
+  assert.deepEqual(owners(), ['guest-2']);
+  assert.equal(room.state.host, 'host-1', 'the room keeps its host');
+  run(DRIVER_SILENT_MS * 2, host, guest);
+  assert.deepEqual(owners(), ['guest-2'], 'the bots do not bounce back');
+  run(DRIVER_SILENT_MS + 250, host);
+  assert.deepEqual(owners(), ['host-1'], 'the next silent driver hands over too');
+});
+
+test('an online race clock catches up with the room and never runs back', () => {
+  assert.equal(roomClock(4, 13_000 + 5000, 5000), 13);
+  assert.equal(roomClock(13, 13_000 + 5000 + CLOCK_SLIP_S * 500, 5000), 13, 'ordinary jitter is left alone');
+  assert.equal(roomClock(50, 13_000 + 5000, 5000), 50, 'a fast test clock stays ahead');
+  assert.equal(roomClock(50, 1_730_000_000_000, 0), 50, 'no start time once the room is back in its lobby');
 });

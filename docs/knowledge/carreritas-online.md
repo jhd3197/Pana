@@ -79,6 +79,24 @@ server (`PANA_TEST_URL`), two real browser clients.
   A later snapshot of the live projectile array can miss a successful relay.
 - Pickups are per client; a remote car still hides crates/coins it drives through.
 
+## Hidden tabs
+
+A hidden tab gets no animation frames, but its socket stays open, so the room
+still counts it as connected. Two rules keep the race whole:
+
+- The race clock runs on room time. `roomClock` (online-rules.js) moves it
+  forward whenever it falls more than 0.3 s behind. It used to sync only at
+  "¡YA!", so a freeze over five seconds made the finish time shorter than the
+  race and the room refused it, while the player's own screen said they won.
+- The host is not always the bot driver. The room hands the bots over when
+  their driver sends no poses for `DRIVER_SILENT_MS`, to a racer who is
+  sending them (`watchDriver` in room.js). They stay there when the old driver
+  returns. If every racer is hidden, nobody drives them until one comes back.
+
+Judge ownership by `racer.owner`, never by `isHost`. Proof:
+`tests/tab-freeze.browser.js`, which holds back frames because a headless page
+never really hides.
+
 ## Smooth remote cars
 
 A two-client race (both clients 16.7 ms frames, no freezes, ~18 messages/s

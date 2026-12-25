@@ -29,6 +29,10 @@ export const COUNTDOWN_MS = 3500;        // "3" shows a little longer than the r
 export const LOAD_TIMEOUT_MS = 30000;
 export const GP_LOAD_TIMEOUT_MS = 60000;
 export const FINISH_GRACE_MS = 40000;    // after the first finish, stragglers get this long
+// A bot driver this long without a pose (hidden tab, frozen page) hands the
+// bots to a racer whose own poses are this fresh.
+export const DRIVER_SILENT_MS = 2000;
+export const DRIVER_FRESH_MS = 1000;
 export const GP_INTERMISSION_MS = 12000;
 export const GP_MIN_READ_MS = 5000;
 export const GP_PROTOCOL = 2;
@@ -99,6 +103,14 @@ export function packPose(c) {
 // Server-side check: finite numbers of the right count, nothing else.
 export function validPose(p) {
   return Array.isArray(p) && p.length === POSE_LENGTH && p.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6);
+}
+
+// An online race runs on the room's time. A hidden tab stops its frames, so
+// the local clock falls behind; it jumps forward to the room's, never back.
+export const CLOCK_SLIP_S = 0.3;   // more than the longest frame physics covers (0.25 s)
+export function roomClock(clock, now, startAt) {
+  const elapsed = (now - startAt) / 1000;
+  return startAt > 0 && elapsed - clock > CLOCK_SLIP_S ? elapsed : clock;
 }
 
 // Grid slot -> lane and row, two by two like the local race; a twelve-car

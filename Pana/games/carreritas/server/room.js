@@ -9,7 +9,7 @@ import { PanaRoom, Member, roomState, avatarJson } from '../../../server/src/roo
 import { randomAvatar } from '../../../engine/avatar.js';
 import {
   LAPS, lapsForTrack, MAX_RACERS, fieldSize, cleanField, rivalName, COUNTDOWN_MS, LOAD_TIMEOUT_MS, GP_LOAD_TIMEOUT_MS,
-  FINISH_GRACE_MS, GP_INTERMISSION_MS, GP_MIN_READ_MS, GP_PROTOCOL,
+  FINISH_GRACE_MS, DRIVER_SILENT_MS, DRIVER_FRESH_MS, GP_INTERMISSION_MS, GP_MIN_READ_MS, GP_PROTOCOL,
   RIVALS, AI_WHEELS, CAR_COUNT, cleanCar, cleanWheel, cleanTrack, cleanDifficulty, cleanCosmetics, validPose,
 } from '../public/online-rules.js';
 import { CAR_DEFINITIONS } from '../public/car-definitions.js';
@@ -89,6 +89,7 @@ export default class CarreritasRoom extends PanaRoom {
   onCreate(options = {}) {
     super.onCreate(options);
     this.poses = new Map();    // racer id -> last pose
+    this.heard = new Map();    // sessionId -> when its last poses arrived
     this.firstFinish = 0;
     this.loadDeadline = 0;
     this.raceStarted = 0;
@@ -190,7 +191,9 @@ export default class CarreritasRoom extends PanaRoom {
         if (r.lap !== pose[11]) r.lap = Math.max(-1, Math.min(maxLap, pose[11] | 0));
         out.push(entry);
       }
-      if (out.length) this.broadcast('p', this.cupSession ? { ...this.currentContext(), list: out } : out, { except: client });
+      if (!out.length) return;
+      this.heard.set(client.sessionId, Date.now());
+      this.broadcast('p', this.cupSession ? { ...this.currentContext(), list: out } : out, { except: client });
     });
     // Throws, peels, hits, slips, honks and speech for the cars a client owns.
     this.onMessage('fx', (client, m) => {
@@ -306,6 +309,7 @@ export default class CarreritasRoom extends PanaRoom {
   }
 
   left(client) {
+    this.heard.delete(client.sessionId);
     this.retireHuman(client.sessionId);
   }
 
@@ -319,8 +323,21 @@ export default class CarreritasRoom extends PanaRoom {
     }
   }
 
-  // The host also drives the bots.
-  hostChanged(id) {
+  // The host also drives the bots, until its page goes silent.
+  hostChanged(id) { this.giveBots(id); }
+
+  // A hidden tab keeps its socket but stops its frames, so its bots would
+  // stand still for everyone. They go to the racer heard from last and stay
+  // there: giving them back on every tab switch would only make them stutter.
+  watchDriver(now) {
+    const driver = [...this.state.racers.values()].find(r => r.kind === 'bot')?.owner;
+    if (driver == null || now - Math.max(this.heard.get(driver) ?? 0, this.raceStarted) < DRIVER_SILENT_MS) return;
+    const [next, at] = [...this.heard].filter(([id]) => id !== driver && this.state.players.get(id)?.racing && this.state.players.get(id).connected)
+      .sort((a, b) => b[1] - a[1])[0] ?? [];
+    if (next && now - at < DRIVER_FRESH_MS) this.giveBots(next);
+  }
+
+  giveBots(id) {
     if (!id) return;
     for (const r of this.state.racers.values()) if (r.kind === 'bot') r.owner = id;
     if (this.cupSession) {
@@ -570,6 +587,7 @@ export default class CarreritasRoom extends PanaRoom {
         }
       }
     } else if (s.phase === 'race') {
+      this.watchDriver(now);
       const humans = [...s.racers.values()].filter(r => r.kind === 'human' && !r.retired && !r.dns);
       if (!humans.length || humans.every(r => r.done)
         || (this.firstFinish && now > this.firstFinish + FINISH_GRACE_MS)
